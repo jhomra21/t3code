@@ -21,6 +21,16 @@ export interface ProviderMaintenanceCapabilities {
   readonly manualCommand?: string;
   /** Runs only after an update command succeeds and its refreshed version is verified current. */
   readonly onUpdated?: Effect.Effect<void>;
+  /** Updates a runtime T3 Code installed itself, used when there is no `update` command. */
+  readonly managedUpdate?: ProviderMaintenanceManagedAction;
+}
+
+export interface ProviderMaintenanceManagedAction {
+  readonly lockKey: string;
+  /** Completes once the new runtime is installed. `onProgress` takes each step's status line. */
+  readonly run: (
+    onProgress: (message: string) => Effect.Effect<void>,
+  ) => Effect.Effect<void, Error>;
 }
 
 export interface ProviderMaintenanceCommandAction {
