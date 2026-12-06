@@ -626,6 +626,13 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         const fixture = yield* makeWindowsPayloadFixture({ copyUnpackedNatives: true });
+        const compileCache = path.join(fixture.packagedAppDir, "resources", "server-compile-cache");
+        yield* fs.makeDirectory(compileCache, { recursive: true });
+        yield* Effect.forEach(
+          Array.from({ length: WINDOWS_PACKAGED_PAYLOAD_FILE_LIMIT + 1 }, (_, index) => index),
+          (index) =>
+            fs.writeFileString(path.join(compileCache, index.toString(16).padStart(8, "0")), ""),
+        );
         const result = yield* validateWindowsPackagedPayload({
           stageDistDir: fixture.stageDistDir,
           appExecutableName: fixture.appExecutableName,

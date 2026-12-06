@@ -1064,8 +1064,7 @@ export function resolveWindowsServerAsarIgnoreGlobs(arch: typeof BuildArch.Type)
   ];
 }
 
-// Fork: the packaged server compile cache adds one file per startup chunk on top of upstream's payload.
-export const WINDOWS_PACKAGED_PAYLOAD_FILE_LIMIT = 104;
+export const WINDOWS_PACKAGED_PAYLOAD_FILE_LIMIT = 80;
 export const WINDOWS_SERVER_RESOURCE_SOURCE_DIR = "apps/desktop/prod-resources/windows-server";
 export const WINDOWS_SERVER_EXTRA_RESOURCES = [
   {
@@ -3273,7 +3272,9 @@ const countPayloadFiles = Effect.fn("desktopArtifact.countPayloadFiles")(functio
       const entryPath = path.join(directory, entry);
       const stat = yield* fs.stat(entryPath);
       if (stat.type === "Directory") {
-        pendingDirectories.push(entryPath);
+        // Fork: a native Windows build adds one prepared compile-cache file per server chunk;
+        // upstream cross-builds Windows, where the cache step skips, so its limit never counts them.
+        if (entry !== "server-compile-cache") pendingDirectories.push(entryPath);
       } else if (stat.type === "File") {
         count += 1;
       }
