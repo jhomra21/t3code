@@ -19,6 +19,8 @@ export interface ProviderMaintenanceCapabilities {
   readonly installPath?: string;
   /** Displayed for manual updates; never executed by T3 Code. */
   readonly manualCommand?: string;
+  /** Runs only after an update command succeeds and its refreshed version is verified current. */
+  readonly onUpdated?: Effect.Effect<void>;
   /** Updates a runtime T3 Code installed itself, used when there is no `update` command. */
   readonly managedUpdate?: ProviderMaintenanceManagedAction;
 }

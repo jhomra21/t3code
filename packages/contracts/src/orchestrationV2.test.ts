@@ -18,6 +18,7 @@ import {
   OrchestrationV2ProviderThread,
   OrchestrationV2ProviderThreadJson,
   OrchestrationV2RpcSchemas,
+  OrchestrationV2Subagent,
   OrchestrationV2ThreadHistoryPage,
   OrchestrationV2TurnItem,
   OrchestrationV2TurnItemJson,
@@ -35,6 +36,7 @@ const encodeOrchestrationV2ProviderThreadJson = Schema.encodeSync(
   OrchestrationV2ProviderThreadJson,
 );
 const decodeOrchestrationV2ProviderThread = Schema.decodeUnknownSync(OrchestrationV2ProviderThread);
+const decodeOrchestrationV2Subagent = Schema.decodeUnknownSync(OrchestrationV2Subagent);
 const decodeOrchestrationV2ProviderCapabilities = Schema.decodeUnknownSync(
   OrchestrationV2ProviderCapabilities,
 );
@@ -329,6 +331,36 @@ describe("orchestration V2 contracts", () => {
       runtimePolicy: { enforcement: "native" },
     });
     expect(explicit.runtimePolicy).toEqual({ enforcement: "native" });
+  });
+
+  it("decodes optional subagent effort for native tasks and legacy records", () => {
+    const subagent = {
+      id: "native-task",
+      threadId: "thread-1",
+      runId: null,
+      parentNodeId: "node-root-1",
+      origin: "provider_native",
+      createdBy: "agent",
+      driver: "droid",
+      providerInstanceId: "droid",
+      providerThreadId: null,
+      childThreadId: null,
+      nativeTaskRef: null,
+      prompt: "Inspect package metadata",
+      title: null,
+      model: "gpt-5.4",
+      effort: "high",
+      status: "completed",
+      progress: "Inspecting package metadata",
+      result: "Package is private.",
+      startedAt: null,
+      completedAt: null,
+      updatedAt: now,
+    };
+
+    expect(decodeOrchestrationV2Subagent(subagent).effort).toBe("high");
+    const { effort: _effort, ...legacySubagent } = subagent;
+    expect(decodeOrchestrationV2Subagent(legacySubagent).effort).toBeUndefined();
   });
 
   it("decodes historical provider-thread JSON without pendingBackgroundTasks as empty roster", () => {
