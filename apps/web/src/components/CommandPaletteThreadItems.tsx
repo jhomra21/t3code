@@ -125,6 +125,7 @@ function useThreadActionItems(input: {
   const messages = useMessages();
   const gt = useGT();
   const threads = useVisibleThreadShells();
+  const providersByEnvironment = useEnvironmentProviders();
   const { environments } = useEnvironments();
   const { projectEnvironmentLocationById } = useEnvironmentLookups();
   const providerEntryByEnvironmentAndInstanceId = useProviderEntryByEnvironmentAndInstanceId();
@@ -132,6 +133,7 @@ function useThreadActionItems(input: {
   return buildThreadActionItems(
     {
       threads,
+      providersByEnvironment,
       ...(environments.length > 1
         ? {
             environmentLabelOf: (thread: (typeof threads)[number]) =>

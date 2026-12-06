@@ -6,6 +6,7 @@ import { mFallback, msg, type M } from "gt-i18n";
 
 import { resolveThreadProviderStack, type EnvironmentThreadShell } from "./models.ts";
 import { createInboxReturnTracker } from "./threadInbox.ts";
+import { isThreadListed } from "./subagentDisplay.ts";
 import {
   createMemoizedSettledThreadSorter,
   deriveThreadListShelves,
@@ -308,6 +309,7 @@ export const resolveThreadListV2RowStatus = resolveThreadListRowStatus;
 
 export function getThreadListV2OrderedSection(input: {
   readonly threads: readonly EnvironmentThreadShell[];
+  readonly providersByEnvironment?: Parameters<typeof isThreadListed>[1];
   readonly section: "pinned" | "active";
   readonly pendingOrder?: PendingThreadOrder | null;
   readonly now: string;
@@ -319,6 +321,7 @@ export function getThreadListV2OrderedSection(input: {
   const queuedThreadKeys = input.queuedThreadKeys?.size ? input.queuedThreadKeys : undefined;
   const visible = filterVisibleThreadListThreads(input.threads, {
     delegatedUnderParent: input.delegatedUnderParent,
+    providersByEnvironment: input.providersByEnvironment,
   });
   const threads = visible.filter((thread) => {
     const snoozed =
@@ -626,6 +629,7 @@ const NO_CONTENT_ONLY_KEYS: ReadonlySet<string> = new Set();
 export function buildThreadListV2Items(input: {
   readonly pendingOrder?: PendingThreadOrder | null;
   readonly threads: ReadonlyArray<EnvironmentThreadShell>;
+  readonly providersByEnvironment?: Parameters<typeof isThreadListed>[1];
   readonly environmentId: EnvironmentId | null;
   readonly projectRefs?: ReadonlyArray<{
     readonly environmentId: EnvironmentId;
@@ -677,6 +681,7 @@ export function buildThreadListV2Items(input: {
     environmentId: input.environmentId,
     scopedProjectKeys,
     delegatedUnderParent: input.delegatedUnderParent,
+    providersByEnvironment: input.providersByEnvironment,
     settlementEnvironmentIds: input.settlementEnvironmentIds,
     snoozeEnvironmentIds: input.snoozeEnvironmentIds,
     queuedThreadKeys: input.queuedThreadKeys?.size ? input.queuedThreadKeys : undefined,
@@ -692,7 +697,9 @@ export function buildThreadListV2Items(input: {
     // server's order. Each row keeps its shelf's look.
     const { projectTitleByKey, environmentLabelById } = input;
     const { titleMatches, contentMatches } = searchThreadList(
-      filterSearchableThreads(partition.searchableThreads),
+      filterSearchableThreads(partition.searchableThreads, (thread) =>
+        isThreadListed(thread, input.providersByEnvironment),
+      ),
       input.searchQuery,
       input.matchedThreadKeys,
       Date.parse(now),

@@ -1,6 +1,7 @@
 import {
   EnvironmentId,
   ProjectId,
+  ProviderInstanceId,
   RunId,
   RuntimeRequestId,
   ThreadId,
@@ -768,6 +769,8 @@ describe("filterVisibleThreadListThreads", () => {
     const thread = (envId: EnvironmentId, id: string) => ({
       environmentId: envId,
       id: ThreadId.make(id),
+      providerInstanceId: ProviderInstanceId.make("codex"),
+      runtime: null,
       projectId: "project",
       archivedAt: null,
       lineage: {

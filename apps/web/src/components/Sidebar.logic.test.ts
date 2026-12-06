@@ -1,5 +1,7 @@
 import { presentThreadShell } from "@t3tools/client-runtime/state/models";
 import { threadKey } from "@t3tools/client-runtime/state/entities";
+import { filterVisibleThreadListThreads } from "@t3tools/client-runtime/state/thread-list";
+import { resolveListedAncestorThreadRef } from "@t3tools/client-runtime/state/threads";
 import { isThreadWorking as isSidebarThreadWorking } from "@t3tools/client-runtime/state/thread-inbox";
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
@@ -75,6 +77,106 @@ describe("deleteSelectedThreadEntries", () => {
       deletedThreadKeys: new Set(["one", "two", "three"]),
       firstFailure: null,
     });
+  });
+});
+
+describe("sidebar thread lineage helpers", () => {
+  const rowOf = (
+    threadId: ThreadId,
+    environmentId: EnvironmentId,
+    threads: Parameters<typeof resolveListedAncestorThreadRef>[1],
+    providers?: Parameters<typeof resolveListedAncestorThreadRef>[2],
+  ) => resolveListedAncestorThreadRef({ environmentId, threadId }, threads, providers).threadId;
+
+  it("maps an open subagent to its nearest visible ancestor's sidebar row", () => {
+    const environmentId = EnvironmentId.make("environment-row");
+    const otherEnvironmentId = EnvironmentId.make("environment-other");
+    const subagentOf = (id: string, parentId: ThreadId, environment = environmentId) =>
+      makeThreadFixture({
+        id: ThreadId.make(id),
+        environmentId: environment,
+        lineage: {
+          rootThreadId: parentId,
+          parentThreadId: parentId,
+          relationshipToParent: "subagent",
+        },
+      });
+    const root = makeThreadFixture({ id: ThreadId.make("thread-root"), environmentId });
+    const fork = makeThreadFixture({
+      id: ThreadId.make("thread-fork"),
+      environmentId,
+      lineage: {
+        rootThreadId: root.id,
+        parentThreadId: root.id,
+        relationshipToParent: "fork",
+      },
+    });
+    const child = subagentOf("thread-child", root.id);
+    const grandchild = subagentOf("thread-grandchild", child.id);
+    const forkChild = subagentOf("thread-fork-child", fork.id);
+    const orphan = subagentOf("thread-orphan", ThreadId.make("thread-missing"));
+    const elsewhere = subagentOf("thread-elsewhere", root.id, otherEnvironmentId);
+    const threads = [root, fork, child, grandchild, forkChild, orphan, elsewhere];
+
+    const droidChild = {
+      ...child,
+      providerInstanceId: ProviderInstanceId.make("work-agent"),
+      runtime: { ...root.runtime!, status: "running" as const },
+    };
+    const idleDroidChild = {
+      ...droidChild,
+      runtime: { ...droidChild.runtime, status: "idle" as const },
+    };
+    const providers = new Map([
+      [
+        environmentId,
+        [
+          { instanceId: ProviderInstanceId.make("work-agent"), driver: "droid" as const },
+          { instanceId: ProviderInstanceId.make("android-codex"), driver: "codex" as const },
+        ],
+      ],
+    ]);
+    const misleadingChild = {
+      ...droidChild,
+      providerInstanceId: ProviderInstanceId.make("android-codex"),
+    };
+    expect(
+      filterVisibleThreadListThreads(
+        [
+          root,
+          { ...fork, lineage: { ...fork.lineage, sideChat: true } },
+          { ...droidChild, lineage: { ...droidChild.lineage, sideChat: true } },
+        ],
+        { providersByEnvironment: providers },
+      ),
+    ).toEqual([root]);
+    expect(
+      filterVisibleThreadListThreads([root, droidChild, misleadingChild], {
+        providersByEnvironment: providers,
+      }),
+    ).toEqual([root, droidChild]);
+    expect(filterVisibleThreadListThreads([root, idleDroidChild, child])).toEqual([root]);
+    expect(
+      filterVisibleThreadListThreads([root, droidChild], {
+        delegatedUnderParent: new Set([threadKey({ environmentId, threadId: droidChild.id })]),
+        providersByEnvironment: providers,
+      }),
+    ).toEqual([root]);
+    expect(filterVisibleThreadListThreads([droidChild], { scopedProjectKeys: new Set() })).toEqual(
+      [],
+    );
+    expect(filterVisibleThreadListThreads([{ ...droidChild, archivedAt: root.createdAt }])).toEqual(
+      [],
+    );
+    expect(rowOf(droidChild.id, environmentId, [root, droidChild], providers)).toBe(droidChild.id);
+    expect(rowOf(child.id, environmentId, threads)).toBe(root.id);
+    expect(rowOf(grandchild.id, environmentId, threads)).toBe(root.id);
+    expect(rowOf(forkChild.id, environmentId, threads)).toBe(fork.id);
+    expect(rowOf(elsewhere.id, otherEnvironmentId, threads)).toBe(elsewhere.id);
+    expect(rowOf(orphan.id, environmentId, threads)).toBe(orphan.id);
+    const loopA = subagentOf("thread-loop-a", ThreadId.make("thread-loop-b"));
+    const loopB = subagentOf("thread-loop-b", loopA.id);
+    expect(rowOf(loopA.id, environmentId, [loopA, loopB])).toBe(loopA.id);
   });
 });
 

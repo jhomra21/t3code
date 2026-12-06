@@ -15,6 +15,7 @@ import {
 } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 import { sameData } from "./sameData.ts";
+import { isThreadListed } from "./subagentDisplay.ts";
 
 import type { EnvironmentThreadShell, PendingSubagentRequest } from "./models.ts";
 import { delegatedChildIsWorking, presentThreadShell, threadRuntimeIsActive } from "./models.ts";
@@ -110,8 +111,15 @@ export function resolveListedAncestorThreadRef(
   ref: ScopedThreadRef,
   threads: readonly Pick<
     EnvironmentThreadShell,
-    "id" | "environmentId" | "lineage" | "delegatedFrom" | "archivedAt"
+    | "id"
+    | "environmentId"
+    | "lineage"
+    | "delegatedFrom"
+    | "archivedAt"
+    | "providerInstanceId"
+    | "runtime"
   >[],
+  providersByEnvironment?: Parameters<typeof isThreadListed>[1],
 ): ScopedThreadRef {
   const findThread = (target: ScopedThreadRef) =>
     threads.find(
@@ -122,7 +130,7 @@ export function resolveListedAncestorThreadRef(
   let thread = findThread(current);
   while (thread !== undefined) {
     let parent: ScopedThreadRef;
-    if (!isListedThreadLineage(thread.lineage)) {
+    if (!isThreadListed(thread, providersByEnvironment)) {
       if (thread.lineage.parentThreadId === null) return ref;
       parent = { environmentId: thread.environmentId, threadId: thread.lineage.parentThreadId };
     } else if (thread.delegatedFrom != null) {

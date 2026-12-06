@@ -7,6 +7,7 @@ import {
 import { isShownUnderParent } from "@t3tools/client-runtime/state/threads";
 import {
   filterVisibleThreadListThreads,
+  type FilterVisibleThreadListOptions,
   type ThreadListSection,
 } from "@t3tools/client-runtime/state/thread-list";
 import {
@@ -1289,16 +1290,20 @@ export function sortLogicalProjectsForSidebar<
 export function sortSidebarV2ProjectGroups<
   TProject extends LogicalSidebarProject,
   TThread extends ScopedSidebarThread &
-    Pick<SidebarThreadSummary, "environmentId" | "id" | "lineage">,
+    Pick<
+      SidebarThreadSummary,
+      "environmentId" | "id" | "lineage" | "providerInstanceId" | "runtime"
+    >,
 >(
   projects: readonly TProject[],
   threads: readonly TThread[],
   sortOrder: SidebarProjectSortOrder,
   delegatedUnderParent: ReadonlySet<string>,
+  providersByEnvironment?: FilterVisibleThreadListOptions["providersByEnvironment"],
 ): TProject[] {
   return sortLogicalProjectsForSidebar(
     projects,
-    filterVisibleThreadListThreads(threads, { delegatedUnderParent }),
+    filterVisibleThreadListThreads(threads, { delegatedUnderParent, providersByEnvironment }),
     sortOrder,
   );
 }

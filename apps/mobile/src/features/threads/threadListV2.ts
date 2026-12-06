@@ -17,6 +17,7 @@ import {
   threadSearchMatchKey,
 } from "@t3tools/client-runtime/state/thread-search";
 import { foldSearchQuery } from "@t3tools/shared/paletteSearch";
+import { isThreadListed } from "@t3tools/client-runtime/state/subagent-display";
 import { createInboxReturnTracker } from "@t3tools/client-runtime/state/thread-inbox";
 import {
   createMemoizedSettledThreadSorter,
@@ -331,6 +332,7 @@ export const resolveThreadListV2RowStatus = resolveThreadListRowStatus;
 
 export function getThreadListV2OrderedSection(input: {
   readonly threads: readonly EnvironmentThreadShell[];
+  readonly providersByEnvironment?: Parameters<typeof isThreadListed>[1];
   readonly section: "pinned" | "active";
   readonly pendingOrder?: PendingThreadOrder | null;
   readonly now: string;
@@ -342,6 +344,7 @@ export function getThreadListV2OrderedSection(input: {
   const queuedThreadKeys = input.queuedThreadKeys?.size ? input.queuedThreadKeys : undefined;
   const visible = filterVisibleThreadListThreads(input.threads, {
     delegatedUnderParent: input.delegatedUnderParent,
+    providersByEnvironment: input.providersByEnvironment,
   });
   const threads = visible.filter((thread) => {
     const snoozed =
@@ -653,6 +656,7 @@ const sortSettledThreadsReusingLast = createMemoizedSettledThreadSorter<Environm
 export function buildThreadListV2Items(input: {
   readonly pendingOrder?: PendingThreadOrder | null;
   readonly threads: ReadonlyArray<EnvironmentThreadShell>;
+  readonly providersByEnvironment?: Parameters<typeof isThreadListed>[1];
   readonly environmentId: EnvironmentId | null;
   readonly projectRefs?: ReadonlyArray<{
     readonly environmentId: EnvironmentId;
@@ -702,6 +706,7 @@ export function buildThreadListV2Items(input: {
     environmentId: input.environmentId,
     scopedProjectKeys,
     delegatedUnderParent: input.delegatedUnderParent,
+    providersByEnvironment: input.providersByEnvironment,
     settlementEnvironmentIds: input.settlementEnvironmentIds,
     snoozeEnvironmentIds: input.snoozeEnvironmentIds,
     queuedThreadKeys: input.queuedThreadKeys?.size ? input.queuedThreadKeys : undefined,
@@ -716,7 +721,9 @@ export function buildThreadListV2Items(input: {
     // the web sidebar do, then threads listed for their messages in the
     // server's order. Each row keeps its shelf's look.
     const { titleMatches, contentMatches } = searchThreadList(
-      filterSearchableThreads(partition.searchableThreads),
+      filterSearchableThreads(partition.searchableThreads, (thread) =>
+        isThreadListed(thread, input.providersByEnvironment),
+      ),
       input.searchQuery,
       input.matchedThreadKeys,
       Date.parse(now),

@@ -16,7 +16,8 @@ import {
   type ThreadSearchShell,
 } from "./threadSearch.ts";
 import { effectiveSnoozed } from "./threadSettled.ts";
-import { isShownUnderParent, movedThreadCopyKeys } from "./threadShell.ts";
+import { isThreadListed } from "./subagentDisplay.ts";
+import { movedThreadCopyKeys } from "./threadShell.ts";
 import {
   sortActiveThreadsByOrderKey,
   sortPinnedThreadsByOrderKey,
@@ -35,7 +36,7 @@ export interface EnvironmentLookup {
 
 export type VisibleThreadListThread = Pick<
   EnvironmentThreadShell,
-  "archivedAt" | "environmentId" | "id" | "lineage"
+  "archivedAt" | "environmentId" | "id" | "lineage" | "providerInstanceId" | "runtime"
 > & {
   readonly projectId: string;
   readonly handoff?: EnvironmentThreadShell["handoff"];
@@ -45,6 +46,7 @@ export interface FilterVisibleThreadListOptions {
   readonly environmentId?: EnvironmentId | null | undefined;
   readonly scopedProjectKeys?: ReadonlySet<string> | null | undefined;
   readonly delegatedUnderParent?: ReadonlySet<string> | undefined;
+  readonly providersByEnvironment?: Parameters<typeof isThreadListed>[1];
 }
 
 const EMPTY_KEYS: ReadonlySet<string> = new Set();
@@ -109,10 +111,9 @@ export function filterVisibleThreadListThreads<T extends VisibleThreadListThread
   const listed = threads.filter(
     (thread) =>
       thread.archivedAt === null &&
-      !isShownUnderParent(
-        { environmentId: thread.environmentId, threadId: thread.id },
-        thread.lineage,
-        delegatedUnderParent,
+      isThreadListed(thread, options.providersByEnvironment) &&
+      !delegatedUnderParent.has(
+        threadEntityKey({ environmentId: thread.environmentId, threadId: thread.id }),
       ) &&
       (environmentId === null || thread.environmentId === environmentId) &&
       (scopedProjectKeys === null ||
@@ -163,6 +164,7 @@ export type PartitionableThread = Pick<
   | "pinOrderKey"
   | "pinnedAt"
   | "projectId"
+  | "providerInstanceId"
   | "remoteWorking"
   | "runtime"
   | "settledAt"
@@ -182,6 +184,7 @@ export interface PartitionThreadListInput<T extends PartitionableThread> {
   readonly environmentId?: EnvironmentId | null | undefined;
   readonly scopedProjectKeys?: ReadonlySet<string> | null | undefined;
   readonly delegatedUnderParent?: ReadonlySet<string> | undefined;
+  readonly providersByEnvironment?: Parameters<typeof isThreadListed>[1];
   readonly snoozeEnvironmentIds?: EnvironmentLookup | undefined;
   readonly settlementEnvironmentIds?: EnvironmentLookup | undefined;
   /** Settled threads with queued offline outbox messages stay out of Settled. */
@@ -218,6 +221,7 @@ export function partitionThreadList<T extends PartitionableThread>(
     environmentId: input.environmentId,
     scopedProjectKeys: input.scopedProjectKeys,
     delegatedUnderParent: input.delegatedUnderParent,
+    providersByEnvironment: input.providersByEnvironment,
   });
   const workingShelfEnabled = input.workingShelfEnabled === true;
   const checkWorking = input.isWorking ?? isThreadWorking;

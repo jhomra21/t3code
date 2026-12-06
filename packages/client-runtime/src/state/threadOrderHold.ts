@@ -4,6 +4,7 @@ import { Atom, type AtomRegistry } from "effect/reactivity";
 
 import { deadlineStore, minuteTick } from "../clock.ts";
 import type { EnvironmentThreadShell } from "./models.ts";
+import type { isThreadListed } from "./subagentDisplay.ts";
 import { getThreadListV2OrderedSection, nextSnoozeWakeAfter } from "./threadList.ts";
 import { reconcilePendingThreadOrder, type PendingThreadOrder } from "./threadOrder.ts";
 
@@ -25,6 +26,8 @@ export function createPendingThreadOrderHold(input: {
   /** The environments whose server config is loaded, keyed by id. */
   readonly serverConfigsAtom: Atom.Atom<ReadonlyMap<EnvironmentId, unknown>>;
   readonly queuedThreadKeysAtom?: Atom.Atom<ReadonlySet<string>>;
+  /** Provider drivers by environment, which decide whether a subagent thread is listed. */
+  readonly providersByEnvironmentAtom?: Atom.Atom<Parameters<typeof isThreadListed>[1]>;
   readonly label: string;
 }) {
   const { registry } = input;
@@ -74,6 +77,9 @@ export function createPendingThreadOrderHold(input: {
       const nowMs = Date.now();
       const ordered = getThreadListV2OrderedSection({
         threads,
+        ...(input.providersByEnvironmentAtom
+          ? { providersByEnvironment: registry.get(input.providersByEnvironmentAtom) }
+          : {}),
         section: current.section,
         now: new Date(nowMs).toISOString(),
         ...(input.queuedThreadKeysAtom
@@ -97,6 +103,9 @@ export function createPendingThreadOrderHold(input: {
     unsubscribers.push(
       registry.subscribe(input.threadsAtom, refresh),
       registry.subscribe(input.serverConfigsAtom, refresh),
+      ...(input.providersByEnvironmentAtom
+        ? [registry.subscribe(input.providersByEnvironmentAtom, refresh)]
+        : []),
       ...(input.queuedThreadKeysAtom
         ? [registry.subscribe(input.queuedThreadKeysAtom, refresh)]
         : []),
