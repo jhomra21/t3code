@@ -1,9 +1,13 @@
+import {
+  type OrchestrationV2PendingBackgroundTask,
+  type OrchestrationV2ProviderTurn,
+  type RunAttemptId,
+} from "@t3tools/contracts";
 import { toServerClock } from "@t3tools/client-runtime/clock";
 import { deriveThreadTitleSeed } from "@t3tools/client-runtime/operations";
 import { replaceComposerContextReferences } from "@t3tools/shared/composerContextReferences";
 import { msg, plural, part } from "gt-react";
 import { m, type MessageResolver } from "../i18n/messages";
-import { type OrchestrationV2ProviderTurn, type RunAttemptId } from "@t3tools/contracts";
 import {
   deriveLatestThreadRun,
   deriveThreadRuntime,
@@ -1711,6 +1715,17 @@ export function deriveThreadPendingBackgroundTasks(
     runs: projection.runs,
     pullRequests: projection.thread.pullRequests,
   });
+}
+
+export function resolveBackgroundWorkBanner(input: {
+  readonly hasActiveThread: boolean;
+  readonly isWorking: boolean;
+  readonly activeRoster: ReadonlyArray<OrchestrationV2PendingBackgroundTask>;
+  readonly settledTasks: ReadonlyArray<OrchestrationV2PendingBackgroundTask>;
+}): { tasks: ReadonlyArray<OrchestrationV2PendingBackgroundTask>; canStop: boolean } {
+  if (!input.hasActiveThread) return { tasks: [], canStop: false };
+  if (input.isWorking) return { tasks: input.activeRoster, canStop: false };
+  return { tasks: input.settledTasks, canStop: input.settledTasks.length > 0 };
 }
 
 /**
