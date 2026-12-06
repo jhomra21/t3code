@@ -965,6 +965,7 @@ export function ThreadRelationshipsPanel(props: {
         childRef={scopeThreadRef(props.environmentId, threadId)}
         title={threadTitle}
         model={agent.model}
+        reportedEffort={agent.effort}
         providerInstanceId={agent.providerInstanceId}
         origin={agent.origin}
         modelSelection={agent.modelSelection}
