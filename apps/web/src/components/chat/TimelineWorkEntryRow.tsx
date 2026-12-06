@@ -1,4 +1,5 @@
 import { TimelinePendingApprovalRow } from "./TimelinePendingApprovalRow";
+import { ExpandedWorkGroupEntries } from "./TimelineWorkGroupRows";
 import { WorkLogDetails, WorkLogRow } from "./WorkLog";
 import {
   getQuestionAnswerPreview,
@@ -379,12 +380,16 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
   const groupView = use(WorkGroupViewCtx);
   const expandedEntries =
     groupView?.state.expandedEntries ?? ctx.workGroupViewState.expandedEntries;
-  const [expanded, setExpanded] = useState(() => expandedEntries.has(workEntry.id));
+  const [locallyExpanded, setExpanded] = useState(() => expandedEntries.has(workEntry.id));
+  const expanded = locallyExpanded || workEntry.revealNestedTools === true;
   const syncLayout = useSyncLayout();
-  const toggleExpanded = () => {
-    const next = !expanded;
+  const notifyToggle = () => {
     if (groupView) groupView.onToggleEntry();
     else if (groupAnchorKey !== undefined) ctx.onToggleWorkEntry(groupAnchorKey);
+  };
+  const toggleExpanded = () => {
+    const next = !expanded;
+    notifyToggle();
     if (next) expandedEntries.add(workEntry.id);
     else expandedEntries.delete(workEntry.id);
     setExpanded(next);
@@ -572,6 +577,7 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
           onImageExpand(workGroupImageGallery(groupViewedImages, viewedImagePath, preview))
       : onImageExpand;
   const canExpand =
+    workEntry.nestedToolEntries !== undefined ||
     previewText.trim().length > 0 ||
     (workEntry.itemType === "dynamic_tool" && workEntry.toolData !== undefined) ||
     Boolean(
@@ -601,15 +607,17 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
     item !== undefined &&
     (turnItemNeedsDetailFetch(item) ||
       (fileRead && item.type === "dynamic_tool" && item.output != null));
-  const canExpandProjectedItem = labelOnly
-    ? expanded || labelCutOff
-    : plainOutput !== undefined
-      ? Boolean(plainOutput || viewedImage || workEntry.questionAnswer || showsPlainToolOutput)
-      : item === undefined
-        ? canExpand
-        : isReasoning
-          ? Boolean(workEntry.detail?.trim())
-          : Boolean(viewedImage || workEntry.questionAnswer || inspectorHasDetail(item));
+  const canExpandProjectedItem =
+    workEntry.nestedToolEntries !== undefined ||
+    (labelOnly
+      ? expanded || labelCutOff
+      : plainOutput !== undefined
+        ? Boolean(plainOutput || viewedImage || workEntry.questionAnswer || showsPlainToolOutput)
+        : item === undefined
+          ? canExpand
+          : isReasoning
+            ? Boolean(workEntry.detail?.trim())
+            : Boolean(viewedImage || workEntry.questionAnswer || inspectorHasDetail(item)));
   const iconWrapperClass = cn(
     "flex size-4 items-center justify-center",
     showWarningIndicator
@@ -743,6 +751,11 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
               timestampFormat={timestampFormat}
             />
           ) : null}
+          {workEntry.nestedToolEntries && workEntry.toolLifecycleStatus === "inProgress" ? (
+            <span role="status" className="text-xs text-muted-foreground">
+              <T>Running</T>
+            </span>
+          ) : null}
           {createdThread ? (
             <button
               type="button"
@@ -797,6 +810,17 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
         </>
       }
     >
+      {expanded && workEntry.nestedToolEntries ? (
+        <div className="ms-7" onClick={(event) => event.stopPropagation()}>
+          <ExpandedWorkGroupEntries
+            anchorKey={workEntry.id}
+            entries={workEntry.nestedToolEntries}
+            groupedEntries={workEntry.nestedToolEntries}
+            workspaceRoot={workspaceRoot}
+            onToggleEntry={notifyToggle}
+          />
+        </div>
+      ) : null}
       {expanded && viewedImage && threadRef ? (
         <WorkLogDetails kind="media">
           <ChatMarkdownAssetImage

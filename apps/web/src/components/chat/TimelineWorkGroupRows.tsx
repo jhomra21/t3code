@@ -177,16 +177,18 @@ function useWorkGroupViewedImages(
   });
 }
 
-function ExpandedWorkGroupEntries({
+export function ExpandedWorkGroupEntries({
   anchorKey,
   entries,
   groupedEntries,
   workspaceRoot,
+  onToggleEntry,
 }: {
   anchorKey: string;
-  entries: TimelineWorkEntry[];
+  entries: ReadonlyArray<TimelineWorkEntry>;
   groupedEntries: ReadonlyArray<TimelineWorkEntry>;
   workspaceRoot: string | undefined;
+  onToggleEntry?: (() => void) | undefined;
 }) {
   const { workGroupViewState: viewState, onToggleWorkEntry } = use(TimelineRowCtx);
   const gt = useGT();
@@ -214,7 +216,7 @@ function ExpandedWorkGroupEntries({
   const groupView = {
     state: viewState,
     viewedImages,
-    onToggleEntry: () => onToggleWorkEntry(anchorKey),
+    onToggleEntry: () => (onToggleEntry ? onToggleEntry() : onToggleWorkEntry(anchorKey)),
   };
   const updateScrollFades = useStableCallback(() => {
     const element = listRef.current?.getScrollableNode();

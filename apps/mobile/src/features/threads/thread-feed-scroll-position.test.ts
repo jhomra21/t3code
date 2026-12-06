@@ -2,7 +2,43 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   resolveThreadFeedReflowAnchor,
   resolveThreadFeedSubmissionAnchor,
+  resolveThreadWorkGroupInitialScroll,
 } from "./thread-feed-scroll-position";
+
+describe("tool-group scroll restoration", () => {
+  const position = {
+    rowId: "read-output",
+    offsetWithinRow: 80,
+    scrollOffset: 600,
+  };
+
+  it("restores the visible row and its detail offset rather than stale absolute pixels", () => {
+    const before = [{ id: "first" }, { id: "read-output" }, { id: "last" }];
+    const after = [{ id: "older" }, ...before];
+    expect(resolveThreadWorkGroupInitialScroll(before, position)).toEqual({
+      index: 1,
+      viewOffset: -80,
+    });
+    expect(resolveThreadWorkGroupInitialScroll(after, position)).toEqual({
+      index: 2,
+      viewOffset: -80,
+    });
+    const nestedChildren = Array.from({ length: 1_000 }, (_, index) => ({
+      id: `child-${index}`,
+    }));
+    const nestedPosition = { ...position, rowId: "child-800" };
+    expect(resolveThreadWorkGroupInitialScroll(nestedChildren, nestedPosition)).toEqual({
+      index: 800,
+      viewOffset: -80,
+    });
+    expect(
+      resolveThreadWorkGroupInitialScroll(
+        nestedChildren.map((row) => ({ ...row })),
+        nestedPosition,
+      ),
+    ).toEqual({ index: 800, viewOffset: -80 });
+  });
+});
 
 describe("resolveThreadFeedSubmissionAnchor", () => {
   it("anchors the first user message in a thread", () => {
