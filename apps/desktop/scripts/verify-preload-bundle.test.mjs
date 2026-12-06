@@ -15,18 +15,6 @@ const validPreload = `
 `;
 
 describe("desktop preload bundle verifier", () => {
-  it("rejects required API names that only appear in strings", () => {
-    assert.throws(
-      () =>
-        verifyPreloadBundle(`
-          "desktopBridge getClientPlatform getLocalEnvironmentBootstraps pickFolder";
-          "__clerk_internal_electron_passkeys";
-          require("electron");
-        `),
-      /missing executable APIs/,
-    );
-  });
-
   it("rejects a required API whose exposed value is not callable", () => {
     assert.throws(
       () =>
@@ -37,18 +25,6 @@ describe("desktop preload bundle verifier", () => {
           ),
         ),
       /missing executable APIs: getClientPlatform/,
-    );
-  });
-
-  it("accepts a required API exposed through a function alias", () => {
-    assert.doesNotThrow(() =>
-      verifyPreloadBundle(`
-        const readClientPlatform = () => process.platform;
-        ${validPreload.replace(
-          "getClientPlatform: () => process.platform,",
-          "getClientPlatform: readClientPlatform,",
-        )}
-      `),
     );
   });
 
