@@ -378,6 +378,16 @@ function setup() {
   return now;
 }
 
+it("shows the Factory Droid source label for imported projects", async () => {
+  using _now = setup();
+  state.candidates = Atom.make<ReadonlyArray<AgentSessionProjectCandidate>>([
+    { ...candidate("/projects/droid"), sources: ["droid"] },
+  ]).pipe(Atom.keepAlive);
+  await using _screen = await mountWelcome();
+  await click("Review all 1");
+  expect(document.querySelectorAll('[role="img"][aria-label="Factory Droid"]')).toHaveLength(1);
+});
+
 it("reads no agent history until Find my projects is pressed, which can also allow usage stats", async () => {
   using _now = setup();
   appAtomRegistry.set(state.config as Atom.Writable<unknown>, {
