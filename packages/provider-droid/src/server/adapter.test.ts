@@ -1,6 +1,7 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- the tests stage real workspaces, symlinks, and transcript files on disk
 import { assert, describe, it } from "@effect/vitest";
 import * as NodeFSP from "node:fs/promises";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
@@ -403,11 +404,10 @@ const provide = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     Effect.scoped,
     Effect.provide(
       Layer.mergeAll(
-        NodeServices.layer,
         IdAllocator.layer,
         McpProviderSessions.layer,
         TestProviderHost.layer().pipe(Layer.provide(NodeServices.layer)),
-      ),
+      ).pipe(Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
     ),
   );
 

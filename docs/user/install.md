@@ -46,7 +46,7 @@ node apps/server/dist/bin.mjs
 
 ## Desktop app
 
-Download from [GitHub Releases](https://github.com/pingdotgg/t3code/releases) or install via a package manager:
+Choose your installer on the [download page](https://t3.codes/download) or install via a package manager:
 
 | Platform                | Command                                                          |
 | ----------------------- | ---------------------------------------------------------------- |
@@ -56,7 +56,11 @@ Download from [GitHub Releases](https://github.com/pingdotgg/t3code/releases) or
 | Arch Linux              | `yay -S t3code-bin` (or `yay -S t3code-nightly-bin`)             |
 | Nix (flakes, Nix 2.30+) | `nix profile add github:NixOS/nixpkgs/nixos-unstable#t3code`     |
 
-- **Linux AppImage**: `chmod +x ./T3-Code-*.AppImage && ./T3-Code-*.AppImage` (x86_64 and ARM64). `.deb` self-updates with a password prompt; update AUR packages via your AUR helper (`yay -Syu`).
+If you haven't added the Extras bucket, run `scoop bucket add extras` before installing with Scoop.
+
+- **Ubuntu and Debian**: Install the `.deb` package. T3 Code asks for your password when it installs an update.
+- **Linux AppImage**: Make the file executable and run it directly (`chmod +x ./T3-Code-*.AppImage && ./T3-Code-*.AppImage`). Extracted copies cannot update themselves. If you already extracted the app, point your shortcut to the original AppImage. On Ubuntu or Debian, you can also install the `.deb` and use its launcher.
+- **Arch Linux**: Update AUR packages with your AUR helper (`yay -Syu`).
 - **NixOS / Home Manager**: Add `pkgs.t3code` to `environment.systemPackages` or `home.packages` (`t3code-desktop` launches the app; `t3` is included). Update via Nix rather than the in-app updater.
 
 ### The `t3` command
@@ -82,10 +86,10 @@ Open **Settings → Providers** (web or desktop), select the environment, and en
 
 | Provider          | Install and authenticate                                                                                                                     | Guide                                     |
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
-| **Codex**         | Connect with ChatGPT in Settings, or install [Codex CLI](https://developers.openai.com/codex/cli) and run `codex login`.                     | [Codex](./providers-codex.md)             |
-| **Claude**        | Install [Claude Code](https://claude.com/product/claude-code) and run `claude auth login`.                                                   | [Claude](./providers-claude.md)           |
+| **Codex**         | **Set up** on the Welcome page installs [Codex CLI](https://developers.openai.com/codex/cli) and signs in, or run `codex login`.             | [Codex](./providers-codex.md)             |
+| **Claude**        | **Set up** on the Welcome page installs [Claude Code](https://claude.com/product/claude-code) and signs in, or run `claude auth login`.      | [Claude](./providers-claude.md)           |
 | **Grok Build**    | Enable Grok Build and sign in in Settings, or set `CURSOR_API_KEY`.                                                                          | [Grok Build](./providers-grok.md)         |
-| **Antigravity**   | Install managed runtime and sign in with Google in Settings.                                                                                 | [Antigravity](./providers-antigravity.md) |
+| **Antigravity**   | **Set up** on the Welcome page installs Google's CLI (or the managed runtime) and signs in with Google.                                      | [Antigravity](./providers-antigravity.md) |
 | **OpenCode**      | Install [OpenCode](https://opencode.ai) and run `opencode auth login`.                                                                       | [OpenCode](./providers-opencode.md)       |
 | **Kiro**          | Install [Kiro CLI](https://kiro.dev/docs/cli/) and run `kiro-cli login`.                                                                     | [Kiro](./providers-kiro.md)               |
 | **Pi**            | Install [Pi](./providers-pi.md) (Node.js 22.19+) and run `pi` → `/login`.                                                                    | [Pi](./providers-pi.md)                   |

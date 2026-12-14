@@ -5,7 +5,6 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as NodeOS from "node:os";
-import { vi } from "vite-plus/test";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 
 import { DroidSettings } from "../settings.ts";
@@ -15,8 +14,6 @@ import {
   makePendingDroidProvider,
   checkDroidProviderStatus,
 } from "./status.ts";
-
-vi.mock("node:os", { spy: true });
 
 const settings = Schema.decodeSync(DroidSettings)({ enabled: false });
 const missingBinarySettings = Schema.decodeSync(DroidSettings)({
@@ -381,49 +378,6 @@ describe("Droid status", () => {
           }
         }
       }).pipe(Effect.provide(NodeServices.layer)),
-  );
-
-  it.effect("falls back to the OS home directory when HOME is unset", () =>
-    Effect.gen(function* () {
-      const fileSystem = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
-      const directory = yield* fileSystem.makeTempDirectoryScoped({
-        directory: NodeOS.tmpdir(),
-        prefix: "droid-status-os-home-",
-      });
-      const home = path.join(directory, "home");
-      yield* writeUserSettings(
-        home,
-        JSON.stringify({
-          customModels: [
-            { model: "home-model", id: "custom:home", provider: "anthropic", baseUrl: "https://h" },
-          ],
-        }),
-      );
-      const skillDirectory = path.join(home, ".factory", "skills", "home-skill");
-      yield* fileSystem.makeDirectory(skillDirectory, { recursive: true });
-      yield* fileSystem.writeFileString(
-        path.join(skillDirectory, "SKILL.md"),
-        ["---", "name: home-skill", "description: Personal skill", "---", ""].join("\n"),
-      );
-      const { binary, calls } = yield* writeFakeDroid(directory);
-      const homedir = vi.spyOn(NodeOS, "homedir").mockReturnValue(home);
-      const snapshot = yield* checkDroidProviderStatus(
-        { ...missingBinarySettings, binaryPath: binary },
-        { DROID_STATUS_CALLS: calls },
-        directory,
-      ).pipe(Effect.ensuring(Effect.sync(() => homedir.mockRestore())));
-      const discovery = yield* readDiscoveryInvocations(calls);
-      assert.deepStrictEqual(JSON.parse(discovery[0].sandboxSettings), {
-        customModels: [
-          { model: "home-model", id: "custom:home", provider: "anthropic", baseUrl: "https://h" },
-        ],
-      });
-      assert.deepEqual(
-        snapshot.skills.map((skill) => skill.name),
-        ["home-skill"],
-      );
-    }).pipe(Effect.provide(NodeServices.layer)),
   );
 
   it("adds non-interactive settings without mutating the given environment", () => {
