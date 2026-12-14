@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import * as Schema from "effect/Schema";
 
+import { DEFAULT_READ_ALOUD_SETTINGS } from "./readAloud.ts";
 import { type CommandId, ProjectId } from "./baseSchemas.ts";
 import {
   ProviderDriverKind,
@@ -37,6 +38,22 @@ const encodeServerSettingsPatch = Schema.encodeSync(ServerSettingsPatch);
 const decodeClaudeSettings = Schema.decodeUnknownSync(ClaudeSettings);
 
 describe("storage cleanup settings", () => {
+  it("keeps unconfigured Droid disabled while preserving explicit disabled and enabled settings", () => {
+    const driver = ProviderDriverKind.make("droid");
+    const instanceId = ProviderInstanceId.make("droid");
+    expect(resolveProviderInstanceEnabled({ driver, config: {} })).toBe(false);
+    expect(resolveProjectProviderInstanceEnabled(DEFAULT_SERVER_SETTINGS, null, instanceId)).toBe(
+      false,
+    );
+    for (const enabled of [false, true]) {
+      const stored = decodeServerSettings({
+        providerInstances: { droid: { driver, enabled, config: {} } },
+      });
+      const restored = decodeServerSettings(encodeServerSettings(stored));
+      expect(resolveProviderInstanceEnabled(restored.providerInstances[instanceId]!)).toBe(enabled);
+      expect(resolveProviderInstanceEnabled({ driver, config: { enabled } })).toBe(enabled);
+    }
+  });
   it("keeps cleanup disabled for existing installations", () => {
     expect(decodeServerSettings({}).worktreeCleanup).toBeNull();
     expect(decodeServerSettings({}).storageCleanup).toEqual({
@@ -318,3 +335,25 @@ describe("server model preferences", () => {
     expect(decodeServerSettingsPatch(input)).toEqual(input);
   });
 });
+
+it.each(["chatgpt", "openai"])(
+  "disables retired %s read aloud without resetting other preferences",
+  (provider) => {
+    const settings = decodeClientSettings({
+      speechCorrectionWord: "correct",
+      readAloud: {
+        ...DEFAULT_READ_ALOUD_SETTINGS,
+        provider,
+        speed: 1.25,
+        backgroundPlayback: false,
+      },
+    });
+    expect(settings.readAloud).toEqual({
+      ...DEFAULT_READ_ALOUD_SETTINGS,
+      provider: "off",
+      speed: 1.25,
+      backgroundPlayback: false,
+    });
+    expect(settings.speechCorrectionWord).toBe("correct");
+  },
+);
