@@ -2,6 +2,7 @@
  * Records a Droid JSON-RPC transcript through the real orchestrator, adapter,
  * and RPC connection. Only the process spawner is wrapped to tee stdio.
  */
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import type { ProviderReplayEntry, ProviderReplayTranscript } from "@t3tools/contracts";
 import * as Console from "effect/Console";
@@ -27,13 +28,13 @@ import {
   parseDroidVersion,
 } from "@t3tools/provider-droid/testing";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
-import { provideDeterministicTestRuntime } from "../src/orchestration-v2/testkit/DeterministicRuntime.ts";
-import { ORCHESTRATOR_REPLAY_FIXTURES } from "../src/orchestration-v2/testkit/fixtures/index.ts";
+import { provideDeterministicTestRuntime } from "../testkit/DeterministicRuntime.ts";
+import { ORCHESTRATOR_REPLAY_FIXTURES } from "../testkit/fixtures/index.ts";
+import { DROID_MODEL_SELECTION, materializeFixtureInput } from "../testkit/fixtures/shared.ts";
 import {
-  DROID_MODEL_SELECTION,
-  materializeFixtureInput,
-} from "../src/orchestration-v2/testkit/fixtures/shared.ts";
-import { runOrchestratorV2ProviderReplayScenario } from "../src/orchestration-v2/testkit/ProviderReplayHarness.ts";
+  enabledInstanceSettings,
+  runOrchestratorV2ProviderReplayScenario,
+} from "../testkit/ProviderReplayHarness.ts";
 import {
   checkpointWorkspace,
   makeCheckpointWorkspace,
@@ -198,8 +199,6 @@ const record = Effect.gen(function* () {
     driver: DROID_PROVIDER,
     modelSelection: DROID_MODEL_SELECTION,
   }).pipe(Effect.provide(IdAllocator.layer));
-  const continuationOptions =
-    variant.runContinuationWorker === true ? { runContinuationWorker: true } : {};
 
   yield* Effect.gen(function* () {
     yield* followWallClock.pipe(Effect.forkScoped);
@@ -223,7 +222,7 @@ const record = Effect.gen(function* () {
             spawner: recordingSpawner,
           }),
       },
-      continuationOptions,
+      { settings: enabledInstanceSettings(variant) },
     );
   }).pipe(Effect.scoped, provideDeterministicTestRuntime);
 
@@ -250,7 +249,7 @@ const record = Effect.gen(function* () {
         runtimePolicyOverride: { ...variant.runtimePolicyOverride, cwd: replayWorkspace },
       },
       DroidOrchestratorReplayHarness,
-      continuationOptions,
+      { settings: enabledInstanceSettings(variant) },
     );
     variant.assertOutput(replayResult, transcript);
   }).pipe(Effect.scoped, provideDeterministicTestRuntime);
@@ -260,4 +259,9 @@ const record = Effect.gen(function* () {
   yield* Console.log(`Wrote ${transcript.entries.length} Droid JSON-RPC entries to ${outputPath}`);
 });
 
-await Effect.runPromise(record.pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
+await Effect.runPromise(
+  record.pipe(
+    Effect.scoped,
+    Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layerSecureRandom)),
+  ),
+);

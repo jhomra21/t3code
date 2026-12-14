@@ -2,6 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   resolveThreadFeedReflowAnchor,
   resolveThreadFeedSubmissionAnchor,
+  resolveThreadWorkGroupInitialScroll,
 } from "./thread-feed-scroll-position";
 
 describe("tool-group scroll restoration", () => {

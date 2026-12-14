@@ -5,7 +5,6 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as NodeOS from "node:os";
-import { vi } from "vite-plus/test";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 
 import { DroidSettings } from "../settings.ts";
@@ -15,8 +14,6 @@ import {
   makePendingDroidProvider,
   checkDroidProviderStatus,
 } from "./status.ts";
-
-vi.mock("node:os", { spy: true });
 
 const settings = Schema.decodeSync(DroidSettings)({ enabled: false });
 const missingBinarySettings = Schema.decodeSync(DroidSettings)({
@@ -407,12 +404,11 @@ describe("Droid status", () => {
         ["---", "name: home-skill", "description: Personal skill", "---", ""].join("\n"),
       );
       const { binary, calls } = yield* writeFakeDroid(directory);
-      const homedir = vi.spyOn(NodeOS, "homedir").mockReturnValue(home);
       const snapshot = yield* checkDroidProviderStatus(
         { ...missingBinarySettings, binaryPath: binary },
-        { DROID_STATUS_CALLS: calls },
+        { DROID_STATUS_CALLS: calls, HOME: home },
         directory,
-      ).pipe(Effect.ensuring(Effect.sync(() => homedir.mockRestore())));
+      );
       const discovery = yield* readDiscoveryInvocations(calls);
       assert.deepStrictEqual(JSON.parse(discovery[0].sandboxSettings), {
         customModels: [
