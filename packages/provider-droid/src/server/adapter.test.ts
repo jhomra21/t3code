@@ -47,7 +47,7 @@ import type { McpProviderSessionConfig } from "@t3tools/provider-core/server/mcp
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import type * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
 import * as TestProviderHost from "@t3tools/provider-testing/TestProviderHost";
-import { DROID_PROVIDER, droidSystemPromptAppend, makeDroidAdapterV2 } from "./adapter.ts";
+import { DROID_PROVIDER, droidSystemPromptAppend, makeDroidAdapter } from "./adapter.ts";
 import { DroidSettings } from "../settings.ts";
 import droid1286Direct from "./fixtures/1.286.0-direct.json" with { type: "json" };
 import droid1289Direct from "./fixtures/1.289.0-direct.json" with { type: "json" };
@@ -64,7 +64,7 @@ const policy = {
   runtimeMode: "full-access",
   interactionMode: "default",
   cwd: "/workspace",
-} satisfies ProviderAdapter.ProviderAdapterV2RuntimePolicy;
+} satisfies ProviderAdapter.ProviderAdapterRuntimePolicy;
 const threadId = ThreadId.make("droid-adapter-test-thread");
 const decodeAppThread = Schema.decodeUnknownEffect(OrchestrationV2AppThread);
 const decodeDroidSettings = Schema.decodeUnknownEffect(DroidSettings);
@@ -284,23 +284,23 @@ const decodeFrame = Schema.decodeSync(Schema.fromJsonString(RpcFrameSchema));
 
 const open = Effect.fnUntraced(function* (
   fake: Effect.Success<ReturnType<typeof makeFakeDroid>>,
-  continuationRequests?: Parameters<typeof makeDroidAdapterV2>[0]["continuationRequests"],
+  continuationRequests?: Parameters<typeof makeDroidAdapter>[0]["continuationRequests"],
   cwd = policy.cwd,
   mcpSession?: McpProviderSessionConfig,
   resolveAttachmentPath?: (
     attachment: Parameters<ProviderHost.ProviderHost["Service"]["resolveAttachmentPath"]>[0],
   ) => string | null,
-  existingProviderThread?: ProviderAdapter.ProviderAdapterV2EnsureThreadInput["existingProviderThread"],
+  existingProviderThread?: ProviderAdapter.ProviderAdapterEnsureThreadInput["existingProviderThread"],
   skipEnsureThread = false,
   environment: NodeJS.ProcessEnv = {},
-  adapterOptions: Pick<Parameters<typeof makeDroidAdapterV2>[0], "toolExecutionMode"> = {},
+  adapterOptions: Pick<Parameters<typeof makeDroidAdapter>[0], "toolExecutionMode"> = {},
 ) {
   const providerHost = yield* ProviderHost.ProviderHost;
   if (mcpSession !== undefined)
     yield* McpProviderSessions.McpProviderSessions.pipe(
       Effect.flatMap((sessions) => sessions.set(mcpSession)),
     );
-  const adapter = yield* makeDroidAdapterV2({
+  const adapter = yield* makeDroidAdapter({
     instanceId,
     environment,
     binaryPath: "droid",
@@ -356,7 +356,7 @@ const open = Effect.fnUntraced(function* (
     lastVisitedAt: null,
     deletedAt: null,
   });
-  const input: ProviderAdapter.ProviderAdapterV2TurnInput = {
+  const input: ProviderAdapter.ProviderAdapterTurnInput = {
     appThread,
     threadId,
     providerThread,
@@ -399,10 +399,10 @@ const awaitProviderTurn = Effect.fnUntraced(function* (
   return providerTurnsOf(runtime).at(-1)!;
 });
 const trackProviderTurns = Effect.fnUntraced(function* (
-  runtime: ProviderAdapter.ProviderAdapterV2SessionRuntime,
+  runtime: ProviderAdapter.ProviderAdapterSessionRuntime,
 ) {
   const turns = new Map<string, OrchestrationV2ProviderTurn>();
-  const forwarded = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+  const forwarded = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterEvent>();
   const updates = yield* Queue.unbounded<OrchestrationV2ProviderTurn, Cause.Done>();
   yield* runtime.events.pipe(
     Stream.runForEach((event) => {
@@ -527,13 +527,13 @@ const lifecycleFixture = Effect.fnUntraced(function* (
       return watcher;
     }),
   );
-  const events: ProviderAdapter.ProviderAdapterV2Event[] = [];
+  const events: ProviderAdapter.ProviderAdapterEvent[] = [];
   const ready = yield* Deferred.make<void>();
   const finished = yield* Deferred.make<void>();
   const childModelReady = yield* Deferred.make<void>();
-  const terminal = yield* Deferred.make<ProviderAdapter.ProviderAdapterV2Event>();
+  const terminal = yield* Deferred.make<ProviderAdapter.ProviderAdapterEvent>();
   let notificationBarrier: Deferred.Deferred<void> | undefined;
-  let terminalBarrier: Deferred.Deferred<ProviderAdapter.ProviderAdapterV2Event> | undefined;
+  let terminalBarrier: Deferred.Deferred<ProviderAdapter.ProviderAdapterEvent> | undefined;
   let barrierNumber = 0;
   const childSettled = new Map<string, Deferred.Deferred<void>>();
   yield* opened.runtime.events.pipe(
@@ -646,7 +646,7 @@ const lifecycleFixture = Effect.fnUntraced(function* (
     finished,
     childModelReady,
     terminal,
-    waitForTerminal: (deferred: Deferred.Deferred<ProviderAdapter.ProviderAdapterV2Event>) => {
+    waitForTerminal: (deferred: Deferred.Deferred<ProviderAdapter.ProviderAdapterEvent>) => {
       terminalBarrier = deferred;
     },
     trackChildSettled: (id: string, deferred: Deferred.Deferred<void>) =>
@@ -943,7 +943,7 @@ describe("Droid adapter", () => {
           yield* fake.takeRequest("droid.add_user_message");
         }
         const unmappableBoundary = reason === "missing-boundary";
-        let sourceProviderTurns: ProviderAdapter.ProviderAdapterV2ForkThreadInput["sourceProviderTurns"];
+        let sourceProviderTurns: ProviderAdapter.ProviderAdapterForkThreadInput["sourceProviderTurns"];
         if (unmappableBoundary) {
           const completed = yield* Deferred.make<void>();
           yield* runtime.events.pipe(
@@ -1015,7 +1015,7 @@ describe("Droid adapter", () => {
         const fake = yield* makeFakeDroid({ protocolVersion: "1.289.0" });
         const { runtime, input } = yield* open(fake);
         const terminal = yield* Deferred.make<void>();
-        const events: ProviderAdapter.ProviderAdapterV2Event[] = [];
+        const events: ProviderAdapter.ProviderAdapterEvent[] = [];
         yield* runtime.events.pipe(
           Stream.runForEach((event) => {
             events.push(event);
@@ -1109,7 +1109,7 @@ describe("Droid adapter", () => {
         const { runtime, input } = yield* open(fake);
         const terminal = yield* Deferred.make<void>();
         const items: Array<
-          Extract<ProviderAdapter.ProviderAdapterV2Event, { type: "turn_item.updated" }>["turnItem"]
+          Extract<ProviderAdapter.ProviderAdapterEvent, { type: "turn_item.updated" }>["turnItem"]
         > = [];
         yield* runtime.events.pipe(
           Stream.runForEach((event) => {
@@ -1187,7 +1187,7 @@ describe("Droid adapter", () => {
         const fake = yield* makeFakeDroid({ protocolVersion: "1.286.0" });
         const { runtime, input } = yield* open(fake);
         const terminal = yield* Deferred.make<void>();
-        const events: ProviderAdapter.ProviderAdapterV2Event[] = [];
+        const events: ProviderAdapter.ProviderAdapterEvent[] = [];
         yield* runtime.events.pipe(
           Stream.runForEach((event) => {
             events.push(event);
@@ -1631,7 +1631,7 @@ describe("Droid adapter", () => {
             f.row({ type: "agent_turn_outcome", reason: "failed" }),
           priorChild,
         );
-        const breakerTerminal = yield* Deferred.make<ProviderAdapter.ProviderAdapterV2Event>();
+        const breakerTerminal = yield* Deferred.make<ProviderAdapter.ProviderAdapterEvent>();
         f.waitForTerminal(breakerTerminal);
         for (const id of ["mixed-breaker-one", "mixed-breaker-two"]) {
           yield* f.fake.emitNotification({
@@ -1959,7 +1959,7 @@ describe("Droid adapter", () => {
       Effect.gen(function* () {
         const fake = yield* makeFakeDroid({ holdAddUserMessageResponse: true });
         const { runtime, providerThread, input } = yield* open(fake);
-        const terminals: Array<ProviderAdapter.ProviderAdapterV2Event> = [];
+        const terminals: Array<ProviderAdapter.ProviderAdapterEvent> = [];
         const firstTerminal = yield* Deferred.make<void>();
         const secondTerminal = yield* Deferred.make<void>();
         yield* runtime.events.pipe(
@@ -2016,8 +2016,8 @@ describe("Droid adapter", () => {
       Effect.gen(function* () {
         const fake = yield* makeFakeDroid();
         const { runtime, input } = yield* open(fake);
-        const terminal = yield* Deferred.make<ProviderAdapter.ProviderAdapterV2Event>();
-        const secondTerminal = yield* Deferred.make<ProviderAdapter.ProviderAdapterV2Event>();
+        const terminal = yield* Deferred.make<ProviderAdapter.ProviderAdapterEvent>();
+        const secondTerminal = yield* Deferred.make<ProviderAdapter.ProviderAdapterEvent>();
         let terminalCount = 0;
         yield* runtime.events.pipe(
           Stream.runForEach((event) => {
@@ -2129,8 +2129,8 @@ describe("Droid adapter", () => {
       Effect.gen(function* () {
         const fake = yield* makeFakeDroid();
         const { runtime, input, providerThread } = yield* open(fake);
-        const terminal = yield* Deferred.make<ProviderAdapter.ProviderAdapterV2Event>();
-        const events: ProviderAdapter.ProviderAdapterV2Event[] = [];
+        const terminal = yield* Deferred.make<ProviderAdapter.ProviderAdapterEvent>();
+        const events: ProviderAdapter.ProviderAdapterEvent[] = [];
         yield* runtime.events.pipe(
           Stream.runForEach((event) => {
             events.push(event);
@@ -2302,8 +2302,8 @@ describe("Droid adapter", () => {
       Effect.gen(function* () {
         const fake = yield* makeFakeDroid({ holdInterruptSessionResponse: true });
         const { runtime, input } = yield* open(fake);
-        const terminal = yield* Deferred.make<ProviderAdapter.ProviderAdapterV2Event>();
-        const events: ProviderAdapter.ProviderAdapterV2Event[] = [];
+        const terminal = yield* Deferred.make<ProviderAdapter.ProviderAdapterEvent>();
+        const events: ProviderAdapter.ProviderAdapterEvent[] = [];
         yield* runtime.events.pipe(
           Stream.runForEach((event) => {
             events.push(event);
@@ -2489,7 +2489,7 @@ describe("Droid adapter", () => {
       Effect.gen(function* () {
         const fake = yield* makeFakeDroid({ holdInterruptSessionResponse: true });
         const { runtime, input, providerThread } = yield* open(fake);
-        const terminal = yield* Deferred.make<ProviderAdapter.ProviderAdapterV2Event>();
+        const terminal = yield* Deferred.make<ProviderAdapter.ProviderAdapterEvent>();
         yield* runtime.events.pipe(
           Stream.runForEach((event) =>
             event.type === "turn.terminal" ? Deferred.succeed(terminal, event) : Effect.void,
@@ -2563,7 +2563,7 @@ describe("Droid adapter", () => {
       Effect.gen(function* () {
         const fake = yield* makeFakeDroid();
         const { runtime, input } = yield* open(fake);
-        const terminal = yield* Deferred.make<ProviderAdapter.ProviderAdapterV2Event>();
+        const terminal = yield* Deferred.make<ProviderAdapter.ProviderAdapterEvent>();
         yield* runtime.events.pipe(
           Stream.runForEach((event) =>
             event.type === "turn.terminal" ? Deferred.succeed(terminal, event) : Effect.void,
@@ -2617,7 +2617,7 @@ describe("Droid adapter", () => {
       Effect.gen(function* () {
         const fake = yield* makeFakeDroid({ holdInterruptSessionResponse: true });
         const { runtime, input } = yield* open(fake);
-        const terminal = yield* Deferred.make<ProviderAdapter.ProviderAdapterV2Event>();
+        const terminal = yield* Deferred.make<ProviderAdapter.ProviderAdapterEvent>();
         yield* runtime.events.pipe(
           Stream.runForEach((event) =>
             event.type === "turn.terminal" ? Deferred.succeed(terminal, event) : Effect.void,
@@ -2669,7 +2669,7 @@ describe("Droid adapter", () => {
       Effect.gen(function* () {
         const fake = yield* makeFakeDroid();
         const { runtime, input } = yield* open(fake);
-        const terminal = yield* Deferred.make<ProviderAdapter.ProviderAdapterV2Event>();
+        const terminal = yield* Deferred.make<ProviderAdapter.ProviderAdapterEvent>();
         yield* runtime.events.pipe(
           Stream.runForEach((event) =>
             event.type === "turn.terminal" ? Deferred.succeed(terminal, event) : Effect.void,
@@ -2720,10 +2720,10 @@ describe("Droid adapter", () => {
       Effect.gen(function* () {
         const fake = yield* makeFakeDroid();
         const { runtime, input } = yield* open(fake);
-        const firstTerminal = yield* Deferred.make<ProviderAdapter.ProviderAdapterV2Event>();
-        const secondTerminal = yield* Deferred.make<ProviderAdapter.ProviderAdapterV2Event>();
+        const firstTerminal = yield* Deferred.make<ProviderAdapter.ProviderAdapterEvent>();
+        const secondTerminal = yield* Deferred.make<ProviderAdapter.ProviderAdapterEvent>();
         const staleBarrier = yield* Deferred.make<void>();
-        const events: ProviderAdapter.ProviderAdapterV2Event[] = [];
+        const events: ProviderAdapter.ProviderAdapterEvent[] = [];
         let terminalCount = 0;
         yield* runtime.events.pipe(
           Stream.runForEach((event) => {
@@ -2832,7 +2832,7 @@ describe("Droid adapter", () => {
       Effect.gen(function* () {
         const fake = yield* makeFakeDroid({ failInterruptSession: true });
         const { runtime, input } = yield* open(fake);
-        const terminal = yield* Deferred.make<ProviderAdapter.ProviderAdapterV2Event>();
+        const terminal = yield* Deferred.make<ProviderAdapter.ProviderAdapterEvent>();
         yield* runtime.events.pipe(
           Stream.runForEach((event) =>
             event.type === "turn.terminal" ? Deferred.succeed(terminal, event) : Effect.void,
@@ -2890,7 +2890,7 @@ describe("Droid adapter", () => {
           undefined,
           source.providerThread,
         );
-        const terminal = yield* Deferred.make<ProviderAdapter.ProviderAdapterV2Event>();
+        const terminal = yield* Deferred.make<ProviderAdapter.ProviderAdapterEvent>();
         yield* runtime.events.pipe(
           Stream.runForEach((event) =>
             event.type === "turn.terminal" ? Deferred.succeed(terminal, event) : Effect.void,
@@ -2947,7 +2947,7 @@ describe("Droid adapter", () => {
           browserToolsAvailable: false,
         };
         const { runtime, input } = yield* open(fake, undefined, undefined, config);
-        const terminal = yield* Deferred.make<ProviderAdapter.ProviderAdapterV2Event>();
+        const terminal = yield* Deferred.make<ProviderAdapter.ProviderAdapterEvent>();
         yield* runtime.events.pipe(
           Stream.runForEach((event) =>
             event.type === "turn.terminal" ? Deferred.succeed(terminal, event) : Effect.void,
@@ -3048,7 +3048,7 @@ describe("Droid adapter", () => {
             browserToolsAvailable: false,
           };
           const { runtime, input } = yield* open(fake, undefined, undefined, config);
-          const events: Array<ProviderAdapter.ProviderAdapterV2Event> = [];
+          const events: Array<ProviderAdapter.ProviderAdapterEvent> = [];
           const terminalSeen = yield* Deferred.make<void>();
           yield* runtime.events.pipe(
             Stream.runForEach((event) => {
@@ -3272,7 +3272,7 @@ describe("Droid adapter", () => {
           ],
         });
         const { runtime, input } = yield* open(fake);
-        const events: Array<ProviderAdapter.ProviderAdapterV2Event> = [];
+        const events: Array<ProviderAdapter.ProviderAdapterEvent> = [];
         const terminalSeen = yield* Deferred.make<void>();
         yield* runtime.events.pipe(
           Stream.runForEach((event) => {
@@ -3384,7 +3384,7 @@ describe("Droid adapter", () => {
         const { runtime, input } = yield* open(fake);
         const toolItemReady =
           yield* Deferred.make<
-            Extract<ProviderAdapter.ProviderAdapterV2Event, { type: "turn_item.updated" }>
+            Extract<ProviderAdapter.ProviderAdapterEvent, { type: "turn_item.updated" }>
           >();
         yield* runtime.events.pipe(
           Stream.runForEach((event) =>
@@ -3435,8 +3435,8 @@ describe("Droid adapter", () => {
         Effect.gen(function* () {
           const fake = yield* makeFakeDroid();
           const { runtime, input } = yield* open(fake);
-          const providerThreadEvents: ProviderAdapter.ProviderAdapterV2Event[] = [];
-          const subagentEvents: ProviderAdapter.ProviderAdapterV2Event[] = [];
+          const providerThreadEvents: ProviderAdapter.ProviderAdapterEvent[] = [];
+          const subagentEvents: ProviderAdapter.ProviderAdapterEvent[] = [];
           const rosterReady = yield* Deferred.make<void>();
           const childReady = yield* Deferred.make<void>();
           const taskResultReady = yield* Deferred.make<void>();
@@ -3535,7 +3535,7 @@ describe("Droid adapter", () => {
       Effect.gen(function* () {
         const fake = yield* makeFakeDroid();
         const { runtime, input } = yield* open(fake);
-        const observed: ProviderAdapter.ProviderAdapterV2Event[] = [];
+        const observed: ProviderAdapter.ProviderAdapterEvent[] = [];
         const firstTerminal = yield* Deferred.make<void>();
         const secondTerminal = yield* Deferred.make<void>();
         const childFinished = yield* Deferred.make<void>();
@@ -3695,7 +3695,7 @@ describe("Droid adapter", () => {
         const childModel = yield* Deferred.make<void>();
         const childToolStarted = yield* Deferred.make<void>();
         const childToolOutputSeen = yield* Deferred.make<void>();
-        const events: ProviderAdapter.ProviderAdapterV2Event[] = [];
+        const events: ProviderAdapter.ProviderAdapterEvent[] = [];
         yield* runtime.events.pipe(
           Stream.runForEach((event) => {
             events.push(event);
@@ -4335,7 +4335,7 @@ describe("Droid adapter", () => {
       Effect.gen(function* () {
         const fake = yield* makeFakeDroid();
         const { runtime, input } = yield* open(fake);
-        const observed: ProviderAdapter.ProviderAdapterV2Event[] = [];
+        const observed: ProviderAdapter.ProviderAdapterEvent[] = [];
         const turnEnded = yield* Deferred.make<void>();
         const idleRequestArtifact = yield* Deferred.make<void>();
         const reader = yield* runtime.events.pipe(
@@ -4385,14 +4385,14 @@ describe("Droid adapter", () => {
         const fake = yield* makeFakeDroid();
         const { runtime, input } = yield* open(fake);
         const asked = yield* Deferred.make<{
-          requestId: ProviderAdapter.ProviderAdapterV2RuntimeRequestResponseInput["requestId"];
+          requestId: ProviderAdapter.ProviderAdapterRuntimeRequestResponseInput["requestId"];
           item: Extract<
-            ProviderAdapter.ProviderAdapterV2Event,
+            ProviderAdapter.ProviderAdapterEvent,
             { type: "turn_item.updated" }
           >["turnItem"];
         }>();
         let requestId:
-          | ProviderAdapter.ProviderAdapterV2RuntimeRequestResponseInput["requestId"]
+          | ProviderAdapter.ProviderAdapterRuntimeRequestResponseInput["requestId"]
           | null = null;
         const reader = yield* runtime.events.pipe(
           Stream.runForEach((event) => {
@@ -4606,7 +4606,7 @@ describe("Droid adapter", () => {
       Effect.gen(function* () {
         const fake = yield* makeFakeDroid();
         const { runtime, input } = yield* open(fake);
-        const events: ProviderAdapter.ProviderAdapterV2Event[] = [];
+        const events: ProviderAdapter.ProviderAdapterEvent[] = [];
         const terminal = yield* Deferred.make<void>();
         const turnStarted = yield* Deferred.make<void>();
         yield* runtime.events.pipe(
@@ -4656,7 +4656,7 @@ describe("Droid adapter", () => {
           });
           const childId = "fc2a2f6c-76df-4eaf-89a7-014f8712f83f";
           const updates: Array<import("@t3tools/contracts").OrchestrationV2Subagent> = [];
-          const observed: ProviderAdapter.ProviderAdapterV2Event[] = [];
+          const observed: ProviderAdapter.ProviderAdapterEvent[] = [];
           const rosterAdded = yield* Deferred.make<void>();
           const rosterCleared = yield* Deferred.make<void>();
           const turnSettled = yield* Deferred.make<void>();
@@ -5087,7 +5087,7 @@ describe("Droid adapter", () => {
       Effect.gen(function* () {
         const fake = yield* makeFakeDroid();
         const { runtime, input } = yield* open(fake);
-        const observed: ProviderAdapter.ProviderAdapterV2Event[] = [];
+        const observed: ProviderAdapter.ProviderAdapterEvent[] = [];
         const terminalSeen = yield* Deferred.make<void>();
         const reader = yield* runtime.events.pipe(
           Stream.runForEach((event) =>
@@ -5157,7 +5157,7 @@ describe("Droid adapter", () => {
       Effect.gen(function* () {
         const fake = yield* makeFakeDroid();
         const { runtime, input } = yield* open(fake);
-        const terminalSeen = yield* Deferred.make<ProviderAdapter.ProviderAdapterV2Event>();
+        const terminalSeen = yield* Deferred.make<ProviderAdapter.ProviderAdapterEvent>();
         yield* runtime.events.pipe(
           Stream.runForEach((event) =>
             event.type === "turn.terminal" ? Deferred.succeed(terminalSeen, event) : Effect.void,
@@ -5193,7 +5193,7 @@ describe("Droid adapter", () => {
       Effect.gen(function* () {
         const fake = yield* makeFakeDroid();
         const { runtime, providerThread, input } = yield* open(fake);
-        const observed: ProviderAdapter.ProviderAdapterV2Event[] = [];
+        const observed: ProviderAdapter.ProviderAdapterEvent[] = [];
         const terminalSeen = yield* Deferred.make<void>();
         const reader = yield* runtime.events.pipe(
           Stream.runForEach((event) =>
@@ -5243,8 +5243,8 @@ describe("Droid adapter", () => {
       Effect.gen(function* () {
         const fake = yield* makeFakeDroid();
         const { runtime, input } = yield* open(fake);
-        const waiting = yield* Deferred.make<ProviderAdapter.ProviderAdapterV2Event>();
-        const pendingRequest = yield* Deferred.make<ProviderAdapter.ProviderAdapterV2Event>();
+        const waiting = yield* Deferred.make<ProviderAdapter.ProviderAdapterEvent>();
+        const pendingRequest = yield* Deferred.make<ProviderAdapter.ProviderAdapterEvent>();
         const reader = yield* runtime.events.pipe(
           Stream.runForEach((event) =>
             Effect.gen(function* () {
@@ -5325,8 +5325,8 @@ describe("Droid adapter", () => {
       Effect.gen(function* () {
         const fake = yield* makeFakeDroid();
         const { runtime, input } = yield* open(fake);
-        const waiting = yield* Deferred.make<ProviderAdapter.ProviderAdapterV2Event>();
-        const pendingRequest = yield* Deferred.make<ProviderAdapter.ProviderAdapterV2Event>();
+        const waiting = yield* Deferred.make<ProviderAdapter.ProviderAdapterEvent>();
+        const pendingRequest = yield* Deferred.make<ProviderAdapter.ProviderAdapterEvent>();
         const reader = yield* runtime.events.pipe(
           Stream.runForEach((event) =>
             Effect.gen(function* () {
@@ -5439,8 +5439,8 @@ describe("Droid adapter", () => {
       Effect.gen(function* () {
         const fake = yield* makeFakeDroid();
         const { runtime, input } = yield* open(fake);
-        const waiting = yield* Deferred.make<ProviderAdapter.ProviderAdapterV2Event>();
-        const pendingRequest = yield* Deferred.make<ProviderAdapter.ProviderAdapterV2Event>();
+        const waiting = yield* Deferred.make<ProviderAdapter.ProviderAdapterEvent>();
+        const pendingRequest = yield* Deferred.make<ProviderAdapter.ProviderAdapterEvent>();
         const reader = yield* runtime.events.pipe(
           Stream.runForEach((event) =>
             Effect.gen(function* () {
@@ -5503,7 +5503,7 @@ describe("Droid adapter", () => {
       Effect.gen(function* () {
         const fake = yield* makeFakeDroid();
         const { runtime, input } = yield* open(fake);
-        const pendingRequest = yield* Deferred.make<ProviderAdapter.ProviderAdapterV2Event>();
+        const pendingRequest = yield* Deferred.make<ProviderAdapter.ProviderAdapterEvent>();
         const reader = yield* runtime.events.pipe(
           Stream.runForEach((event) =>
             event.type === "runtime_request.updated" && event.runtimeRequest.status === "pending"
@@ -5551,9 +5551,9 @@ describe("Droid adapter", () => {
         const fake = yield* makeFakeDroid();
         const { runtime, input } = yield* open(fake);
         const childId = "a9867e72-7406-41d4-b4bc-ed12db267ad4";
-        const pendingRequest = yield* Deferred.make<ProviderAdapter.ProviderAdapterV2Event>();
+        const pendingRequest = yield* Deferred.make<ProviderAdapter.ProviderAdapterEvent>();
         const childSeen = yield* Deferred.make<void>();
-        const observed: ProviderAdapter.ProviderAdapterV2Event[] = [];
+        const observed: ProviderAdapter.ProviderAdapterEvent[] = [];
         const reader = yield* runtime.events.pipe(
           Stream.runForEach((event) =>
             Effect.gen(function* () {
@@ -5646,7 +5646,7 @@ describe("Droid adapter", () => {
       Effect.gen(function* () {
         const fake = yield* makeFakeDroid();
         const { runtime, input, providerThread } = yield* open(fake);
-        const terminal = yield* Deferred.make<ProviderAdapter.ProviderAdapterV2Event>();
+        const terminal = yield* Deferred.make<ProviderAdapter.ProviderAdapterEvent>();
         const childFailed = yield* Deferred.make<void>();
         const rosterCleared = yield* Deferred.make<void>();
         const rosterAdded = yield* Deferred.make<void>();
@@ -5913,7 +5913,7 @@ describe("Droid adapter", () => {
             persistedThread,
             true,
           );
-          const target: ProviderAdapter.ProviderAdapterV2RollbackTarget =
+          const target: ProviderAdapter.ProviderAdapterRollbackTarget =
             targetType === "thread_start"
               ? {
                   type: "thread_start" as const,
@@ -5989,7 +5989,7 @@ describe("Droid adapter", () => {
           checkpointId: CheckpointId.make("droid-active-rollback"),
           appRunOrdinal: 1,
           providerTurn: activeTurn,
-        } satisfies ProviderAdapter.ProviderAdapterV2RollbackTarget;
+        } satisfies ProviderAdapter.ProviderAdapterRollbackTarget;
         const activeError = yield* Effect.flip(
           runtime.rollbackThread({ providerThread, target, providerThreadTurns: [activeTurn] }),
         );

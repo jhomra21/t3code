@@ -12,6 +12,11 @@ import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderS
 import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
 import * as ProviderLatestVersions from "@t3tools/provider-core/server/ProviderLatestVersions";
 import { ProviderDriverError } from "@t3tools/provider-core/server/errors";
+import {
+  makeLazyProviderAdapter,
+  makeLazyProviderTextGeneration,
+} from "@t3tools/provider-core/server/lazyAdapter";
+import { turnScopedSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
 import { discoverDroidProjectSkills, mergeDroidSkills } from "./skills.ts";
 import {
   defaultProviderContinuationIdentity,
@@ -31,8 +36,7 @@ import {
 } from "@t3tools/provider-core/server/maintenanceResolver";
 
 import { DroidSettings } from "../settings.ts";
-import { makeDroidTextGeneration } from "./textGeneration.ts";
-import { DROID_PROVIDER, makeDroidAdapterV2 } from "./adapter.ts";
+import { DROID_PROVIDER, DroidProviderCapabilities } from "./capabilities.ts";
 import {
   checkDroidProviderStatus,
   makeDroidInstanceEnvironment,
@@ -145,13 +149,27 @@ export const DroidDriver: ProviderDriver<DroidSettings, DroidDriverEnv> = {
           }),
       ),
     );
-    const orchestrationAdapter = yield* makeDroidAdapterV2({
+    const orchestrationAdapter = yield* makeLazyProviderAdapter({
       instanceId,
-      environment: processEnvironment,
-      binaryPath: effectiveConfig.binaryPath.trim() || "droid",
-      toolExecutionMode: effectiveConfig.toolExecutionMode,
-      modelCatalog: snapshot.getSnapshot.pipe(Effect.map((current) => current.models)),
-      continuationRequests,
+      driver: DROID_PROVIDER,
+      getCapabilities: () => Effect.succeed(DroidProviderCapabilities),
+      planSelectionTransition: () => Effect.succeed(turnScopedSelectionTransition()),
+      loadModule: () => import("./adapter.ts"),
+      create: ({ makeDroidAdapter }) =>
+        makeDroidAdapter({
+          instanceId,
+          environment: processEnvironment,
+          binaryPath: effectiveConfig.binaryPath.trim() || "droid",
+          toolExecutionMode: effectiveConfig.toolExecutionMode,
+          modelCatalog: snapshot.getSnapshot.pipe(Effect.map((current) => current.models)),
+          continuationRequests,
+        }),
+    });
+    const textGeneration = yield* makeLazyProviderTextGeneration({
+      driver: DROID_PROVIDER,
+      load: Effect.promise(() => import("./textGeneration.ts")).pipe(
+        Effect.map(({ makeDroidTextGeneration }) => makeDroidTextGeneration()),
+      ),
     });
     const snapshotForCwd = (cwd: string) =>
       !effectiveConfig.enabled
@@ -191,7 +209,7 @@ export const DroidDriver: ProviderDriver<DroidSettings, DroidDriverEnv> = {
       snapshot,
       snapshotForCwd,
       orchestrationAdapter,
-      textGeneration: makeDroidTextGeneration(),
+      textGeneration,
     } satisfies ProviderInstance;
   }),
 };

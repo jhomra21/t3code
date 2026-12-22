@@ -21,7 +21,7 @@ import {
   DroidOrchestratorReplayHarness,
   layer as droidReplayLayer,
   makeDroidRecordingSpawner,
-} from "../src/orchestration-v2/Adapters/DroidAdapterV2.testkit.ts";
+} from "../src/orchestration-v2/Adapters/DroidAdapter.testkit.ts";
 import {
   DROID_PROVIDER,
   makeDroidEnvironment,

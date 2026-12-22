@@ -5,7 +5,7 @@ import * as FileSystem from "effect/FileSystem";
 import { describe } from "@effect/vitest";
 import { materializeReplayTranscriptWorkspace } from "@t3tools/provider-testing/replayTranscript";
 
-import { DroidOrchestratorReplayHarness } from "../src/orchestration-v2/Adapters/DroidAdapterV2.testkit.ts";
+import { DroidOrchestratorReplayHarness } from "../src/orchestration-v2/Adapters/DroidAdapter.testkit.ts";
 import { itRunsReplayFixtures, runReplayFixture } from "../testkit/ProviderReplayFixtures.ts";
 
 describe("Droid replay fixtures", () => {

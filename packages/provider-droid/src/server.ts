@@ -1,6 +1,6 @@
 /**
- * Factory Droid server integration and adapter factory for replay testkits.
+ * Factory Droid adapter factory for replay testkits. The driver is at `./server/driver`.
  *
  * @module provider-droid/server
  */
-export { DroidDriver, type DroidDriverEnv } from "./server/driver.ts";
+export { makeDroidAdapter, type DroidAdapterOptions } from "./server/adapter.ts";

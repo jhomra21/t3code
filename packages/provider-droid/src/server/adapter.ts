@@ -1,11 +1,9 @@
 import {
   DROID_DEFAULT_MODEL,
-  ProviderDriverKind,
   type ModelSelection,
   type NodeId,
   type OrchestrationV2ConversationMessage,
   type OrchestrationV2ExecutionNode,
-  type OrchestrationV2ProviderCapabilities,
   type OrchestrationV2ProviderRetry,
   type OrchestrationV2ProviderRef,
   type OrchestrationV2ProviderThread,
@@ -60,6 +58,7 @@ import {
   makeSubagentChildThread,
   makeSubagentConversationArtifacts,
 } from "@t3tools/provider-core/server/subagentProjection";
+import { DROID_PROVIDER, DroidProviderCapabilities } from "./capabilities.ts";
 import * as DroidRpc from "./rpc.ts";
 import { isAcceptedDroidProtocolVersion } from "./protocolVersion.ts";
 import {
@@ -72,7 +71,7 @@ import {
   type DroidSubagentWork,
 } from "./sessionTranscript.ts";
 
-export const DROID_PROVIDER = ProviderDriverKind.make("droid");
+export { DROID_PROVIDER };
 // These versions have been verified in replay; accept compatible 1.x versions from 1.246.0 onward.
 const VERIFIED_PROTOCOLS = new Set(["1.246.0", "1.252.0", "1.257.0", "1.286.0", "1.289.0"]);
 const SIGN_IN_LINK_INSTRUCTIONS = `\n\n<sign_in_links>
@@ -106,98 +105,6 @@ export function droidSystemPromptAppend(hasT3Mcp: boolean): string {
     SIGN_IN_LINK_INSTRUCTIONS
   );
 }
-const droidProviderCapabilitiesV2 = {
-  sessions: {
-    supportsMultipleProviderThreadsPerSession: false,
-    supportsModelSwitchInSession: true,
-    supportsProviderSwitchingViaHandoff: true,
-    supportsRuntimeModeSwitchInSession: true,
-    pendingRequestsSurviveRestart: false,
-  },
-  threads: {
-    canCreateEmptyThread: true,
-    canReadThreadSnapshot: true,
-    canRollbackThread: true,
-    canForkThread: true,
-    canForkFromTurn: true,
-    canForkFromSubagentThread: false,
-    exposesNativeThreadId: true,
-  },
-  turns: {
-    exposesNativeTurnId: true,
-    emitsTurnStarted: true,
-    emitsTurnCompleted: true,
-    supportsInterrupt: true,
-    supportsActiveSteering: true,
-    activeSteeringInterruptsTools: false,
-    supportsSteeringByInterruptRestart: false,
-    supportsQueuedMessages: true,
-    terminalStatusQuality: "strong",
-  },
-  streaming: {
-    streamsAssistantText: true,
-    streamsReasoning: true,
-    streamsToolOutput: true,
-    streamsPlanText: false,
-    emitsMessageCompleted: true,
-  },
-  tools: {
-    exposesToolItemIds: true,
-    emitsToolStarted: true,
-    emitsToolCompleted: true,
-    emitsToolOutput: true,
-    supportsMcpTools: true,
-    supportsDynamicToolCallbacks: false,
-  },
-  approvals: {
-    supportsCommandApproval: true,
-    supportsFileReadApproval: false,
-    supportsFileChangeApproval: true,
-    supportsApplyPatchApproval: true,
-    approvalsHaveNativeRequestIds: true,
-    approvalCallbacksAreLiveOnly: true,
-    approvalsCanOriginateFromSubagents: true,
-  },
-  planning: {
-    emitsPlanUpdated: true,
-    emitsTodoList: true,
-    emitsProposedPlan: false,
-    supportsStructuredQuestions: true,
-    planDeltasHaveItemIds: false,
-  },
-  subagents: {
-    supportsSubagents: true,
-    exposesSubagentThreadIds: true,
-    emitsSubagentLifecycle: true,
-    canWaitForSubagents: false,
-    canCloseSubagents: false,
-    canForkSubagentThread: false,
-  },
-  context: {
-    acceptsSystemContext: true,
-    acceptsDeveloperContext: true,
-    acceptsSyntheticUserContext: true,
-    canGenerateSummaries: false,
-    canConsumeHandoffSummaries: true,
-    supportsDeltaHandoff: true,
-    supportsFullThreadHandoff: true,
-    maxRecommendedHandoffChars: null,
-  },
-  checkpointing: {
-    appCanCheckpointFilesystem: true,
-    supportsNestedCheckpointScopes: true,
-    providerCanRollbackConversation: true,
-    providerRollbackReturnsSnapshot: true,
-    providerCanReadConversationSnapshot: false,
-  },
-  identity: {
-    nativeThreadIds: "strong",
-    nativeTurnIds: "weak",
-    nativeItemIds: "strong",
-    nativeRequestIds: "strong",
-  },
-  runtimePolicy: { enforcement: "native" },
-} satisfies OrchestrationV2ProviderCapabilities;
 
 const ToolUse = Schema.Struct({
   id: Schema.String,
@@ -449,7 +356,7 @@ const nativeRef = (nativeId: string): OrchestrationV2ProviderRef => ({
 
 function droidSessionSettings(
   selection: ModelSelection,
-  policy: ProviderAdapter.ProviderAdapterV2RuntimePolicy,
+  policy: ProviderAdapter.ProviderAdapterRuntimePolicy,
   hasT3Mcp: boolean,
   defaultModel?: string,
   supportedEfforts: ReadonlyArray<string> = [],
@@ -476,7 +383,7 @@ function droidSessionSettings(
   };
 }
 
-export type DroidAdapterV2Options = {
+export type DroidAdapterOptions = {
   readonly instanceId: ProviderInstanceId;
   readonly environment: NodeJS.ProcessEnv;
   readonly binaryPath: string;
@@ -493,7 +400,7 @@ type ActiveTurn = {
   // Droid reports one completion per native loop, under the id of the message that started it.
   // A message absorbed into a running loop therefore ends with that loop's id, not its own.
   readonly nativeIds: Set<string>;
-  readonly input: ProviderAdapter.ProviderAdapterV2TurnInput;
+  readonly input: ProviderAdapter.ProviderAdapterTurnInput;
   readonly turn: OrchestrationV2ProviderTurn;
   readonly ordinals: Map<string, number>;
   readonly itemStartedAt: Map<string, DateTime.Utc>;
@@ -548,8 +455,8 @@ type PendingRequest = {
   response?: Pick<OrchestrationV2RuntimeRequest, "decision" | "answers">;
 };
 
-export const makeDroidAdapterV2 = Effect.fn("makeDroidAdapterV2")(function* (
-  options: DroidAdapterV2Options,
+export const makeDroidAdapter = Effect.fn("makeDroidAdapter")(function* (
+  options: DroidAdapterOptions,
 ) {
   const ids = yield* IdAllocator.IdAllocatorV2;
   const providerHost = yield* ProviderHost.ProviderHost;
@@ -560,7 +467,7 @@ export const makeDroidAdapterV2 = Effect.fn("makeDroidAdapterV2")(function* (
   const readAppend = yield* DroidSessionRead;
   const resolveSettings = Effect.fnUntraced(function* (
     selection: ModelSelection,
-    policy: ProviderAdapter.ProviderAdapterV2RuntimePolicy,
+    policy: ProviderAdapter.ProviderAdapterRuntimePolicy,
     threadId: ThreadId,
   ) {
     const catalog = options.modelCatalog === undefined ? [] : yield* options.modelCatalog;
@@ -576,17 +483,17 @@ export const makeDroidAdapterV2 = Effect.fn("makeDroidAdapterV2")(function* (
   });
   const canonicalWorkspacePath = (requestedPath: string) =>
     fileSystem.realPath(requestedPath).pipe(Effect.orElseSucceed(() => requestedPath));
-  return ProviderAdapter.ProviderAdapterV2.of({
+  return ProviderAdapter.ProviderAdapter.of({
     instanceId: options.instanceId,
     driver: DROID_PROVIDER,
     getCapabilities: Effect.fn("DroidAdapter.getCapabilities")(() =>
-      Effect.succeed(droidProviderCapabilitiesV2),
+      Effect.succeed(DroidProviderCapabilities),
     ),
     planSelectionTransition: Effect.fn("DroidAdapter.planSelectionTransition")(() =>
       Effect.succeed(turnScopedSelectionTransition()),
     ),
     openSession: Effect.fn("DroidAdapter.openSession")(
-      function* (sessionInput: ProviderAdapter.ProviderAdapterV2OpenSessionInput) {
+      function* (sessionInput: ProviderAdapter.ProviderAdapterOpenSessionInput) {
         if (sessionInput.runtimePolicy.interactionMode === "plan")
           return yield* protocolError("Factory Droid does not expose T3's proposed-plan mode");
         const sessionScope = yield* Effect.scope;
@@ -601,12 +508,12 @@ export const makeDroidAdapterV2 = Effect.fn("makeDroidAdapterV2")(function* (
           cwd,
           model: sessionInput.modelSelection.model,
           status: "ready",
-          capabilities: droidProviderCapabilitiesV2,
+          capabilities: DroidProviderCapabilities,
           createdAt: now,
           updatedAt: now,
           lastError: null,
-        } satisfies ProviderAdapter.ProviderAdapterV2SessionRuntime["providerSession"];
-        const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+        } satisfies ProviderAdapter.ProviderAdapterSessionRuntime["providerSession"];
+        const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterEvent>();
         const pending = new Map<RuntimeRequestId, PendingRequest>();
         const children = new Map<string, ChildState>();
         const childByToolUseId = new Map<string, ChildState>();
@@ -622,6 +529,7 @@ export const makeDroidAdapterV2 = Effect.fn("makeDroidAdapterV2")(function* (
         let lastContext: ActiveTurn | null = null;
         let providerThread: OrchestrationV2ProviderThread | null = null;
         let connection: DroidRpc.DroidRpcConnection | null = null;
+        let connectionEnvironmentKey = "";
         const sessionLoadOptions = Effect.fn("DroidAdapter.sessionLoadOptions")(function* (
           threadId = sessionInput.threadId,
         ) {
@@ -652,7 +560,7 @@ export const makeDroidAdapterV2 = Effect.fn("makeDroidAdapterV2")(function* (
         let nativeIdle = true;
         let settingsModel: string | null = null;
 
-        const emit = (event: ProviderAdapter.ProviderAdapterV2Event) =>
+        const emit = (event: ProviderAdapter.ProviderAdapterEvent) =>
           Queue.offer(events, event).pipe(Effect.asVoid);
         const emitItem = (turnItem: OrchestrationV2TurnItem) =>
           emit({ type: "turn_item.updated", driver: DROID_PROVIDER, turnItem });
@@ -2291,7 +2199,7 @@ export const makeDroidAdapterV2 = Effect.fn("makeDroidAdapterV2")(function* (
         });
         const applySettings = Effect.fnUntraced(function* (
           selection: ModelSelection,
-          policy: ProviderAdapter.ProviderAdapterV2RuntimePolicy,
+          policy: ProviderAdapter.ProviderAdapterRuntimePolicy,
           threadId = sessionInput.threadId,
         ) {
           const rpc = yield* requireConnection();
@@ -2324,11 +2232,17 @@ export const makeDroidAdapterV2 = Effect.fn("makeDroidAdapterV2")(function* (
         const openConnection = Effect.fnUntraced(
           function* (
             selection: ModelSelection,
-            policy: ProviderAdapter.ProviderAdapterV2RuntimePolicy,
+            policy: ProviderAdapter.ProviderAdapterRuntimePolicy,
             resumeId?: string,
             restoreSettings = true,
           ) {
-            if (connection !== null && nativeId === resumeId) return;
+            const environmentKey = ProviderAdapter.runtimePolicyEnvironmentKey(policy);
+            if (
+              connection !== null &&
+              nativeId === resumeId &&
+              connectionEnvironmentKey === environmentKey
+            )
+              return;
             if (connection !== null) yield* closeConnection();
             const childScope = yield* Scope.fork(sessionScope, "sequential");
             connectionScope = childScope;
@@ -2336,6 +2250,7 @@ export const makeDroidAdapterV2 = Effect.fn("makeDroidAdapterV2")(function* (
             const env = McpProviderSession.withAgentDeviceEnvironment(
               {
                 ...options.environment,
+                ...ProviderAdapter.runtimePolicyEnvironment(policy),
                 FACTORY_DISABLE_SETTINGS_PERSISTENCE: "1",
               },
               mcp,
@@ -2361,6 +2276,7 @@ export const makeDroidAdapterV2 = Effect.fn("makeDroidAdapterV2")(function* (
               Effect.provideService(Scope.Scope, childScope),
             );
             connection = rpc;
+            connectionEnvironmentKey = environmentKey;
             const loadOptions = yield* sessionLoadOptions();
             const settings = yield* resolveSettings(selection, policy, sessionInput.threadId);
             const response = yield* rpc.request(
@@ -2438,7 +2354,7 @@ export const makeDroidAdapterV2 = Effect.fn("makeDroidAdapterV2")(function* (
           Effect.onError(() => closeConnection()),
         );
         const makeThread = Effect.fnUntraced(function* (
-          input: ProviderAdapter.ProviderAdapterV2EnsureThreadInput,
+          input: ProviderAdapter.ProviderAdapterEnsureThreadInput,
         ) {
           if (input.existingProviderThread !== undefined) {
             const previousRoster =
@@ -2495,7 +2411,7 @@ export const makeDroidAdapterV2 = Effect.fn("makeDroidAdapterV2")(function* (
           };
           return providerThread;
         });
-        const imagePathsFor = (message: ProviderAdapter.ProviderAdapterV2TurnInput["message"]) =>
+        const imagePathsFor = (message: ProviderAdapter.ProviderAdapterTurnInput["message"]) =>
           Effect.forEach(
             message.attachments.filter(isProviderNativeImageAttachment),
             (attachment) => {
@@ -2505,7 +2421,7 @@ export const makeDroidAdapterV2 = Effect.fn("makeDroidAdapterV2")(function* (
                 : Effect.succeed(imagePath);
             },
           );
-        const messageText = (message: ProviderAdapter.ProviderAdapterV2TurnInput["message"]) =>
+        const messageText = (message: ProviderAdapter.ProviderAdapterTurnInput["message"]) =>
           providerMessageTextWithAttachmentPaths({
             text: message.text,
             attachments: message.attachments,
@@ -2530,7 +2446,7 @@ export const makeDroidAdapterV2 = Effect.fn("makeDroidAdapterV2")(function* (
           else if (nativeLoopId !== null) context.nativeIds.add(nativeLoopId);
         });
         const startTurn = Effect.fnUntraced(function* (
-          input: ProviderAdapter.ProviderAdapterV2TurnInput,
+          input: ProviderAdapter.ProviderAdapterTurnInput,
           compact = false,
         ) {
           if (active !== null) return yield* protocolError("A native Droid turn is already active");
@@ -2659,14 +2575,14 @@ export const makeDroidAdapterV2 = Effect.fn("makeDroidAdapterV2")(function* (
             queuePlacement: "end_of_turn",
           });
         });
-        const snapshot = (input: ProviderAdapter.ProviderAdapterV2ReadThreadSnapshotInput) =>
+        const snapshot = (input: ProviderAdapter.ProviderAdapterReadThreadSnapshotInput) =>
           Effect.succeed({
             providerThread: input.providerThread,
             messages: [...messages.values()],
             runtimeRequests: [...pending.values()].map((entry) => entry.request),
-          } satisfies ProviderAdapter.ProviderAdapterV2ThreadSnapshot);
+          } satisfies ProviderAdapter.ProviderAdapterThreadSnapshot);
         const startTurnWithFailureCleanup = (
-          input: ProviderAdapter.ProviderAdapterV2TurnInput,
+          input: ProviderAdapter.ProviderAdapterTurnInput,
           compact = false,
         ) =>
           Effect.suspend(() => {
@@ -2748,7 +2664,7 @@ export const makeDroidAdapterV2 = Effect.fn("makeDroidAdapterV2")(function* (
               ),
             ),
           steerTurn: Effect.fn("DroidAdapter.steerTurn")(
-            function* (input: ProviderAdapter.ProviderAdapterV2SteerInput) {
+            function* (input: ProviderAdapter.ProviderAdapterSteerInput) {
               if (active?.turn.id !== input.providerTurnId || active.toolSearchStopped)
                 return yield* protocolError("The requested Droid turn is not active");
               const rpc = yield* requireConnection();
@@ -2773,7 +2689,7 @@ export const makeDroidAdapterV2 = Effect.fn("makeDroidAdapterV2")(function* (
               ),
           ),
           interruptTurn: Effect.fn("DroidAdapter.interruptTurn")(
-            function* (input: ProviderAdapter.ProviderAdapterV2InterruptInput) {
+            function* (input: ProviderAdapter.ProviderAdapterInterruptInput) {
               if (active === null) {
                 return yield* protocolError("This Droid turn is no longer active");
               }
@@ -2804,7 +2720,7 @@ export const makeDroidAdapterV2 = Effect.fn("makeDroidAdapterV2")(function* (
               ),
           ),
           respondToRuntimeRequest: Effect.fn("DroidAdapter.respondToRuntimeRequest")(
-            function* (input: ProviderAdapter.ProviderAdapterV2RuntimeRequestResponseInput) {
+            function* (input: ProviderAdapter.ProviderAdapterRuntimeRequestResponseInput) {
               const entry = pending.get(input.requestId);
               if (entry === undefined)
                 return yield* protocolError("No pending native Droid request");
@@ -2877,7 +2793,7 @@ export const makeDroidAdapterV2 = Effect.fn("makeDroidAdapterV2")(function* (
               ),
             ),
           rollbackThread: Effect.fn("DroidAdapter.rollbackThread")(
-            function* (input: ProviderAdapter.ProviderAdapterV2RollbackThreadInput) {
+            function* (input: ProviderAdapter.ProviderAdapterRollbackThreadInput) {
               const fail = (detail: string) =>
                 new ProviderAdapter.ProviderAdapterRollbackThreadError({
                   driver: DROID_PROVIDER,
@@ -2971,7 +2887,7 @@ export const makeDroidAdapterV2 = Effect.fn("makeDroidAdapterV2")(function* (
                 providerThread,
                 messages: [],
                 runtimeRequests: [],
-              } satisfies ProviderAdapter.ProviderAdapterV2ThreadSnapshot;
+              } satisfies ProviderAdapter.ProviderAdapterThreadSnapshot;
             },
             (effect, input) =>
               effect.pipe(
@@ -2988,7 +2904,7 @@ export const makeDroidAdapterV2 = Effect.fn("makeDroidAdapterV2")(function* (
               ),
           ),
           forkThread: Effect.fn("DroidAdapter.forkThread")(
-            function* (input: ProviderAdapter.ProviderAdapterV2ForkThreadInput) {
+            function* (input: ProviderAdapter.ProviderAdapterForkThreadInput) {
               let rewindMessageId: string | null | undefined;
               if (input.providerTurnId !== undefined) {
                 const boundary = yield* resolveDroidRewindBoundary(
@@ -3105,7 +3021,7 @@ export const makeDroidAdapterV2 = Effect.fn("makeDroidAdapterV2")(function* (
                   }),
               ),
             ),
-        } satisfies ProviderAdapter.ProviderAdapterV2SessionRuntime;
+        } satisfies ProviderAdapter.ProviderAdapterSessionRuntime;
       },
       (effect, sessionInput) =>
         effect.pipe(
